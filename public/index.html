@@ -1,0 +1,2424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>J.A.R.V.I.S. // Quantum Autonomous Interface</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    :root {
+      --persona-glow: #38bdf8;
+      --persona-core: #0284c7;
+      --persona-bg: rgba(10, 15, 29, 0.82);
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #050811;
+      color: #f1f5f9;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .font-hud { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    .vignette {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 45%, rgba(3, 7, 18, 0.85) 95%);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .glass-card {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .hud-panel {
+      background: var(--persona-bg);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
+  </style>
+</head>
+<body class="w-screen h-screen relative flex flex-col justify-between overflow-hidden bg-[#050811]">
+
+  <!-- 3D HOLOGRAPHIC CANVAS -->
+  <div id="canvas-container"></div>
+  <div class="vignette"></div>
+
+  <!-- TOP MINIMAL HEADER -->
+  <header class="w-full flex items-center justify-between z-30 px-8 py-5 pointer-events-none">
+    <!-- Brand Info & Persona -->
+    <div class="flex items-center gap-3.5 pointer-events-auto">
+      <div id="personaBadgeIcon" class="w-10 h-10 rounded-2xl flex items-center justify-center bg-sky-500/10 border border-sky-400/30 text-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.2)] transition-all duration-500">
+        <i id="aiIcon" data-lucide="sparkles" class="w-5 h-5 text-sky-400"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 id="personaTitle" class="text-xl font-bold tracking-tight text-white drop-shadow-sm transition-colors duration-500">Jarvis</h1>
+          <span id="personaSubBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/5 text-slate-300 border border-white/10">Personal Assistant</span>
+        </div>
+        <p class="text-[12px] text-slate-400 font-sans flex items-center gap-2 mt-0.5">
+          <span id="statusIndicatorDot" class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="engineStatusTag" class="text-slate-300 font-medium">Ready</span>
+          <span class="text-slate-600">•</span>
+          <span id="micPermissionStatus" class="text-slate-400">Voice Active</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- TOP-RIGHT ACTION CONTROLS -->
+    <div class="flex items-center gap-2.5 pointer-events-auto">
+      <!-- Persona Switcher -->
+      <button onclick="togglePersona()" id="personaToggleBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl glass-card text-xs font-medium text-slate-200 hover:text-white transition shadow-sm">
+        <i data-lucide="user-check" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span id="personaToggleLabel">Ultron Persona</span>
+      </button>
+
+      <!-- AGENT WORKSPACE BUTTON -->
+      <button onclick="toggleAgentWorkspace()" id="workspaceToggleBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-400/30 hover:bg-sky-500/25 text-xs font-semibold text-sky-200 transition shadow-[0_0_20px_rgba(56,189,248,0.2)]">
+        <i data-lucide="code-2" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span>Workspace</span>
+      </button>
+
+      <!-- Open Agent Terminal / Drawer -->
+      <button onclick="toggleHudDeck()" id="deckToggleBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl glass-card text-xs font-medium text-slate-200 hover:text-white transition shadow-sm">
+        <i data-lucide="panel-right" class="w-3.5 h-3.5 text-slate-400"></i>
+        <span>Activity Deck</span>
+      </button>
+
+      <!-- Settings Modal Toggle -->
+      <button onclick="openSettingsModal()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-400 hover:text-white transition shadow-sm" title="Settings">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- CENTER VOICE CONTROLS & DYNAMIC SUBTITLES -->
+  <div class="w-full flex flex-col items-center justify-center z-20 pointer-events-none mb-4 px-6">
+    <!-- Subtitles -->
+    <div id="speechSubtitles" class="max-w-xl text-center text-base font-medium px-6 py-3 rounded-2xl glass-card text-slate-100 opacity-0 transition-all duration-300 min-h-[48px] flex items-center justify-center shadow-xl">
+      <span id="speechSubtitlesContent">...</span>
+    </div>
+
+    <!-- Minimal Human-Centric Mic Pill Button -->
+    <button onclick="handleMicClick()" id="micPillBtn" class="pointer-events-auto mt-4 px-5 py-2.5 rounded-full glass-card hover:bg-white/10 text-xs font-medium text-slate-200 flex items-center gap-2.5 transition-all hover:scale-105 active:scale-95 group shadow-lg">
+      <span id="micPillDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 group-hover:scale-110 transition-transform"></span>
+      <span id="micPillText">Listening • Say "Jarvis" or "Ultron"</span>
+    </button>
+
+    <!-- Real-time transcript feedback -->
+    <div id="heardTranscriptFeedback" class="mt-2 text-xs font-sans text-sky-400/90 h-5 font-medium transition-opacity"></div>
+  </div>
+
+  <!-- BOTTOM NATURAL INPUT BAR & CLEAN CHIPS -->
+  <footer class="w-full max-w-2xl mx-auto z-30 mb-6 px-4 pointer-events-auto flex flex-col gap-2.5">
+    <!-- Clean Rounded Quick Chips -->
+    <div class="flex items-center justify-center gap-1.5 text-xs font-medium flex-wrap">
+      <button onclick="triggerQuickAction('price')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="tag" class="w-3 h-3 text-sky-400"></i>
+        <span>Price Check</span>
+      </button>
+      <button onclick="triggerQuickAction('projects')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="folder" class="w-3 h-3 text-sky-400"></i>
+        <span>My Projects</span>
+      </button>
+      <button onclick="triggerQuickAction('email')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="mail" class="w-3 h-3 text-sky-400"></i>
+        <span>Emails</span>
+      </button>
+      <button onclick="triggerQuickAction('weather')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="cloud" class="w-3 h-3 text-sky-400"></i>
+        <span>Weather</span>
+      </button>
+      <button onclick="triggerQuickAction('media')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="music" class="w-3 h-3 text-sky-400"></i>
+        <span>Play Music</span>
+      </button>
+      <button onclick="triggerQuickAction('system')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="cpu" class="w-3 h-3 text-sky-400"></i>
+        <span>System</span>
+      </button>
+    </div>
+
+    <!-- Elegant Human Input Box -->
+    <div class="flex items-center gap-2 glass-card rounded-2xl p-2 shadow-2xl border-white/10">
+      <input id="bottomQuickInput" type="text" placeholder="Ask Jarvis anything, write code, check prices, or play music..." onkeydown="handleBottomInputKeyDown(event)"
+        class="flex-1 bg-transparent px-3 py-2 text-sm text-slate-100 placeholder-slate-400 focus:outline-none font-sans" />
+      <button onclick="sendBottomInput()" class="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold rounded-xl text-xs transition shadow-[0_0_20px_rgba(56,189,248,0.3)]">
+        Ask
+      </button>
+    </div>
+  </footer>
+
+  <!-- SLIDE-OUT AGENT HUD DECK (MULTI-TAB: LOGS, PROJECTS, EMAILS, PRICES) -->
+  <aside id="hudDeck" class="fixed right-0 top-0 bottom-0 w-[520px] z-40 transform translate-x-full transition-transform duration-500 ease-out hud-panel border-l border-cyan-500/30 flex flex-col p-6 shadow-2xl">
+    <div class="flex items-center justify-between border-b border-cyan-500/20 pb-4 mb-4">
+      <div class="flex items-center gap-2">
+        <i data-lucide="layout-grid" class="w-5 h-5 text-cyan-400"></i>
+        <h2 class="text-sm font-hud font-bold text-cyan-300 tracking-wider">AUTONOMOUS AGENT DECK</h2>
+      </div>
+      <button onclick="toggleHudDeck()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+      </button>
+    </div>
+
+    <!-- Navigation Tabs inside Drawer -->
+    <div class="grid grid-cols-5 gap-1 text-[11px] font-mono mb-4">
+      <button onclick="switchDeckTab('chat')" id="deckTab-chat" class="py-2 px-1 rounded-lg bg-cyan-950/80 border border-cyan-400 text-cyan-300 font-bold text-center">
+        CHAT
+      </button>
+      <button onclick="switchDeckTab('skills')" id="deckTab-skills" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
+        SKILLS
+      </button>
+      <button onclick="switchDeckTab('projects')" id="deckTab-projects" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
+        PROJECTS
+      </button>
+      <button onclick="switchDeckTab('emails')" id="deckTab-emails" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
+        INBOX (3)
+      </button>
+      <button onclick="switchDeckTab('prices')" id="deckTab-prices" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
+        PRICES
+      </button>
+    </div>
+
+    <!-- Active Engine Summary -->
+    <div class="grid grid-cols-2 gap-2 text-xs font-mono mb-3">
+      <div class="p-2 rounded-lg bg-black/50 border border-cyan-500/20">
+        <div class="text-[10px] text-slate-400">NEURAL CORE</div>
+        <div id="drawerEngineText" class="text-cyan-300 font-bold uppercase truncate">OLLAMA (llama3.2:3b)</div>
+      </div>
+      <div class="p-2 rounded-lg bg-black/50 border border-cyan-500/20">
+        <div class="text-[10px] text-slate-400">PERSONAL REPO</div>
+        <div class="text-emerald-400 font-bold truncate">LOCAL PROJECTS</div>
+      </div>
+    </div>
+
+    <!-- TAB 1: Chat Stream & Tool Execution -->
+    <div id="deckContent-chat" class="flex-1 flex flex-col overflow-hidden">
+      <div id="chatStream" class="flex-1 overflow-y-auto space-y-3 pr-1 text-xs font-mono mb-3">
+        <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/20 text-cyan-200">
+          <div class="font-bold text-cyan-400 mb-1 flex items-center justify-between">
+            <span id="initialGreetingName">J.A.R.V.I.S.</span>
+            <span class="text-[9px] text-emerald-400">ONLINE</span>
+          </div>
+          Systems synchronized. Hardware microphone is listening 24/7. Say <strong>"Jarvis"</strong> or <strong>"Ultron"</strong>, or ask me to compare product prices, inspect your personal coding projects, or check your emails.
+        </div>
+      </div>
+
+      <!-- Tool Execution Live Card -->
+      <div id="toolExecutionCard" class="hidden mb-3 p-3 rounded-lg bg-cyan-950/70 border border-cyan-400/50 text-xs font-mono">
+        <div class="flex items-center gap-2 text-cyan-300 font-bold mb-1">
+          <i data-lucide="cog" class="w-3.5 h-3.5 animate-spin"></i>
+          <span id="toolExecutionName">Executing Agent Tool...</span>
+        </div>
+        <pre id="toolExecutionOutput" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-wrap font-mono"></pre>
+      </div>
+
+      <!-- Drawer Input -->
+      <div class="flex items-center gap-2 border-t border-cyan-500/20 pt-3">
+        <input id="drawerPromptInput" type="text" placeholder="Type instruction..." onkeydown="handleDrawerKeyDown(event)"
+          class="flex-1 bg-black/60 border border-cyan-500/30 rounded-xl px-4 py-2.5 text-xs text-cyan-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono" />
+        <button onclick="sendChatMessageFromDrawer()" class="px-4 py-2.5 bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-400/50 rounded-xl text-xs font-semibold transition">
+          SEND
+        </button>
+      </div>
+    </div>
+
+    <!-- TAB 1.5: Skills Catalog inside Drawer -->
+    <div id="deckContent-skills" class="hidden flex-1 overflow-y-auto space-y-2 text-xs font-mono pr-1">
+      <div class="flex items-center justify-between text-slate-400 mb-2">
+        <span class="font-bold">AGENT CAPABILITY SKILLS:</span>
+        <button onclick="loadAgentSkills()" class="text-cyan-400 hover:underline text-[10px]">Refresh</button>
+      </div>
+      <div id="drawerSkillsContainer" class="space-y-2">
+        <div class="text-center py-6 text-slate-500">Loading agent skills catalog...</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Personal Projects Explorer -->
+    <div id="deckContent-projects" class="hidden flex-1 overflow-y-auto space-y-2 text-xs font-mono pr-1">
+      <div class="flex items-center justify-between text-slate-400 mb-2">
+        <span>LOCAL PROJECTS IN DRIVE:</span>
+        <button onclick="loadProjectsList()" class="text-cyan-400 hover:underline text-[10px]">Refresh</button>
+      </div>
+      <div id="projectsListContainer" class="space-y-2">
+        <div class="text-center py-8 text-slate-500">Loading personal projects...</div>
+      </div>
+    </div>
+
+    <!-- TAB 3: Email Inbox -->
+    <div id="deckContent-emails" class="hidden flex-1 overflow-y-auto space-y-2 text-xs font-mono pr-1">
+      <div id="emailAccountBanner" class="p-2.5 rounded-lg bg-black/60 border border-cyan-500/30 flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span id="deckEmailStatusDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="deckEmailAccountText" class="text-slate-300 font-bold text-[11px]">Real email not connected</span>
+        </div>
+        <button onclick="openSettingsModal()" class="text-cyan-400 hover:underline text-[10px] flex items-center gap-1 font-bold">
+          <i data-lucide="settings" class="w-3 h-3"></i>
+          <span>Configure</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between text-slate-400 mb-2">
+        <span class="font-bold">LIVE INBOX TRANSMISSIONS:</span>
+        <button onclick="loadEmailsList()" class="px-2.5 py-1 rounded bg-cyan-950 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-900 text-[10px] font-bold flex items-center gap-1">
+          <i data-lucide="refresh-cw" class="w-2.5 h-2.5"></i>
+          <span>Sync Now</span>
+        </button>
+      </div>
+      <div id="emailsListContainer" class="space-y-2">
+        <div class="text-center py-8 text-slate-500">Loading inbox messages...</div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Price Tracker -->
+    <div id="deckContent-prices" class="hidden flex-1 overflow-y-auto space-y-3 text-xs font-mono pr-1">
+      <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30">
+        <label class="block text-slate-300 text-[11px] mb-1">Search & Compare Live Prices:</label>
+        <div class="flex gap-2">
+          <input id="priceSearchInput" type="text" placeholder="e.g. RTX 4070, AirPods Pro, iPad..." class="flex-1 bg-black/60 border border-cyan-500/40 rounded px-3 py-1.5 text-cyan-200" />
+          <button onclick="runPriceSearchManual()" class="px-3 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded">Compare</button>
+        </div>
+      </div>
+      <div id="priceComparisonResults" class="space-y-2">
+        <div class="text-center py-8 text-slate-500">Enter a product name above to compare prices across stores.</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================ -->
+  <!-- FULL AGENT WORKSPACE MODAL (DEV & PROJECT MISSION CONTROL)  -->
+  <!-- ============================================================ -->
+  <div id="agentWorkspaceModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-xl p-4 lg:p-6 overflow-hidden">
+    <div class="w-full h-full max-w-7xl hud-panel rounded-2xl border border-cyan-400 shadow-[0_0_70px_rgba(0,240,255,0.4)] flex flex-col overflow-hidden">
+
+      <!-- Top Workspace Bar -->
+      <div class="flex items-center justify-between border-b border-cyan-500/30 px-6 py-3.5 bg-black/80 backdrop-blur-md">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-400 flex items-center justify-center text-cyan-300">
+            <i data-lucide="terminal-square" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-bold font-hud text-cyan-200 tracking-wider">AUTONOMOUS CODING WORKSPACE & AGENT MISSION CONTROL</h2>
+              <span class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-600 font-mono font-bold">AGENTIC MODE</span>
+            </div>
+            <p class="text-[10px] text-slate-400 font-mono">Integrated Project Browser, Multi-Model Swarm Engine & Dynamic Skill Invocation</p>
+          </div>
+        </div>
+
+        <!-- Middle Engine / Model Selector -->
+        <div class="flex items-center gap-3 font-mono text-xs">
+          <div class="flex items-center gap-1.5 bg-black/70 px-3 py-1.5 rounded-lg border border-cyan-500/30">
+            <span class="text-[10px] text-slate-400">ENGINE:</span>
+            <select id="wsEngineSelect" onchange="handleWsEngineChange()" class="bg-transparent text-cyan-300 font-bold focus:outline-none text-xs">
+              <option value="jan">Jan (Local)</option>
+              <option value="ollama">Ollama (Local)</option>
+              <option value="groq">Groq (Cloud LPUs)</option>
+              <option value="gemini">Gemini (Google)</option>
+              <option value="codex">Codex / OpenAI</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5 bg-black/70 px-3 py-1.5 rounded-lg border border-cyan-500/30">
+            <span class="text-[10px] text-slate-400">MODEL:</span>
+            <select id="wsModelSelect" onchange="handleWsModelChange()" class="bg-transparent text-cyan-200 font-bold focus:outline-none text-xs max-w-[210px] truncate">
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+
+          <button onclick="toggleAgentWorkspace()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition ml-2">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Tri-Pane Workspace Body -->
+      <div class="flex-1 grid grid-cols-12 gap-0 overflow-hidden divide-x divide-cyan-500/20">
+
+        <!-- PANE 1: Project & File Explorer (Col 3) -->
+        <div class="col-span-3 flex flex-col bg-black/40 overflow-hidden">
+          <!-- Pane Header -->
+          <div class="p-3 border-b border-cyan-500/20 flex items-center justify-between">
+            <div class="flex items-center gap-2 text-xs font-mono font-bold text-cyan-300">
+              <i data-lucide="folder-git-2" class="w-4 h-4 text-cyan-400"></i>
+              <span>REPOSITORIES (17)</span>
+            </div>
+            <button onclick="loadWorkspaceProjects()" class="text-cyan-400 hover:text-cyan-200 text-[10px] font-mono flex items-center gap-1">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <!-- Project List -->
+          <div id="wsProjectList" class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs font-mono">
+            <div class="text-center py-6 text-slate-500">Scanning personal directory...</div>
+          </div>
+
+          <!-- Selected Project Details & File Tree -->
+          <div class="h-44 border-t border-cyan-500/20 flex flex-col bg-black/60 p-2.5">
+            <div class="flex items-center justify-between mb-1.5 text-[11px] font-mono">
+              <span id="wsSelectedProjectName" class="font-bold text-emerald-400 truncate">Select a project</span>
+              <span id="wsFileCountBadge" class="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">0 files</span>
+            </div>
+            <div id="wsFileList" class="flex-1 overflow-y-auto space-y-1 text-[11px] font-mono text-slate-300">
+              <div class="text-slate-600 text-[10px]">Click a project above to inspect files</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 2: Agent Coding & Conversation Chat (Col 5) -->
+        <div class="col-span-5 flex flex-col bg-black/30 overflow-hidden">
+          <!-- Agent Skill Toolbar Header -->
+          <div class="p-2.5 border-b border-cyan-500/20 flex items-center justify-between bg-black/50">
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span class="text-[10px] text-slate-400">ACTIVE SKILL:</span>
+              <select id="wsActiveSkillSelect" onchange="handleWsSkillChange()" class="bg-cyan-950 border border-cyan-500/40 rounded px-2 py-1 text-cyan-200 font-bold text-xs">
+                <option value="code_builder">Code Synthesizer & Architect</option>
+                <option value="deep_debugger">Autonomous Bug Hunter</option>
+                <option value="price_market">Market Intelligence</option>
+                <option value="inbox_overseer">Inbox Overseer</option>
+                <option value="sys_diagnostics">Hardware Telemetry</option>
+              </select>
+            </div>
+            <span id="wsSkillCategoryBadge" class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 font-mono font-bold uppercase">DEV AGENT</span>
+          </div>
+
+          <!-- Chat Stream for Workspace -->
+          <div id="wsChatStream" class="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-xs">
+            <div class="p-3.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200">
+              <div class="font-bold text-cyan-400 mb-1 flex items-center justify-between">
+                <span>AGENTIC MISSION CONTROL ONLINE</span>
+                <span class="text-[9px] text-emerald-400">READY</span>
+              </div>
+              Select a project from the left pane to give the agent direct codebase awareness. You can instruct the agent to inspect files, refactor algorithms, debug runtime errors, or create new source files.
+            </div>
+          </div>
+
+          <!-- Workspace Chat Input Bar -->
+          <div class="p-3 border-t border-cyan-500/20 bg-black/60">
+            <!-- Quick Agent Action Prompts -->
+            <div class="flex items-center gap-1.5 mb-2 overflow-x-auto pb-1 text-[10px] font-mono text-slate-400">
+              <button onclick="injectWsPrompt('Explain architecture and entry files of this project')" class="px-2 py-0.5 rounded bg-black/60 hover:bg-cyan-950 border border-slate-700 text-cyan-300 transition whitespace-nowrap">
+                Inspect Structure
+              </button>
+              <button onclick="injectWsPrompt('Audit codebase for potential bugs, missing error handling, and performance traps')" class="px-2 py-0.5 rounded bg-black/60 hover:bg-cyan-950 border border-slate-700 text-cyan-300 transition whitespace-nowrap">
+                Audit Bugs
+              </button>
+              <button onclick="injectWsPrompt('Refactor entry file for cleaner async handling and modular functions')" class="px-2 py-0.5 rounded bg-black/60 hover:bg-cyan-950 border border-slate-700 text-cyan-300 transition whitespace-nowrap">
+                Refactor Code
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <textarea id="wsPromptInput" rows="2" placeholder="Instruct agent to write, refactor, or debug code in this project..." onkeydown="handleWsInputKeyDown(event)"
+                class="flex-1 bg-black/80 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono resize-none"></textarea>
+              <button onclick="sendWsMessage()" class="px-4 py-3 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-xl text-xs font-mono transition flex items-center gap-1 shadow-[0_0_15px_rgba(0,240,255,0.4)]">
+                <span>EXECUTE</span>
+                <i data-lucide="play" class="w-3.5 h-3.5 fill-black"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 3: Live Code Editor & Agent Skills Hub (Col 4) -->
+        <div class="col-span-4 flex flex-col bg-black/50 overflow-hidden">
+          <!-- Editor Tabs Header -->
+          <div class="p-2.5 border-b border-cyan-500/20 flex items-center justify-between bg-black/60">
+            <div class="flex items-center gap-2 font-mono text-xs">
+              <i data-lucide="file-code" class="w-4 h-4 text-cyan-400"></i>
+              <span id="wsEditorFileName" class="font-bold text-slate-300 truncate max-w-[180px]">No file open</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="saveActiveWorkspaceFile()" id="wsSaveFileBtn" class="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-600 hover:bg-emerald-900 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1">
+                <i data-lucide="save" class="w-3 h-3"></i>
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Code View / Editor -->
+          <div class="flex-1 flex flex-col overflow-hidden relative">
+            <textarea id="wsCodeEditor" placeholder="// Select a file from the repository explorer to view or edit its contents...&#10;// The agent can also generate code snippets here."
+              class="w-full h-full bg-[#030712] text-cyan-100 font-mono text-xs p-3 focus:outline-none resize-none border-none leading-relaxed"></textarea>
+          </div>
+
+          <!-- Skills Catalog Drawer / Inspector -->
+          <div class="h-48 border-t border-cyan-500/20 bg-black/70 flex flex-col p-3 overflow-hidden">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-1.5 text-xs font-mono font-bold text-cyan-300">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>AVAILABLE AGENT CAPABILITIES & SKILLS</span>
+              </div>
+              <span class="text-[9px] text-slate-400 font-mono">5 ACTIVE</span>
+            </div>
+            <div id="wsSkillsGrid" class="flex-1 overflow-y-auto space-y-1.5 text-[11px] font-mono pr-1">
+              <!-- Dynamically populated skills -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL DIALOG -->
+  <div id="settingsModal" onclick="if(event.target === this) closeSettingsModal()" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 overflow-y-auto">
+    <div class="w-full max-w-xl hud-panel rounded-2xl border border-cyan-400 shadow-[0_0_50px_rgba(0,240,255,0.35)] flex flex-col max-h-[90vh] overflow-hidden my-auto">
+
+      <!-- Sticky Header -->
+      <div class="flex items-center justify-between border-b border-cyan-500/30 px-6 py-4 bg-black/70 backdrop-blur-md">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sliders" class="w-5 h-5 text-cyan-400"></i>
+          <h2 class="text-base font-bold font-hud text-cyan-300 tracking-wider">SYSTEM CONFIG & SWITCHER</h2>
+        </div>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Scrollable Body with Smooth Scrolling -->
+      <div class="flex-1 overflow-y-auto px-6 py-4 space-y-4 pr-4">
+
+        <!-- ✦ PER-PERSONA MODEL SWITCHING ✦ -->
+        <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-xs font-mono">
+          <div class="flex items-center justify-between text-cyan-300 font-bold border-b border-cyan-500/20 pb-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i>
+              <span>PER-PERSONA ENGINE ASSIGNMENT</span>
+            </div>
+            <span class="text-[10px] text-slate-400 font-normal">Each persona gets its own brain</span>
+          </div>
+
+          <!-- JARVIS Engine -->
+          <div class="p-3 rounded-lg bg-cyan-950/30 border border-cyan-500/30 space-y-2">
+            <div class="flex items-center gap-2 text-cyan-300 font-bold">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>
+              <span>J.A.R.V.I.S. ENGINE</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-slate-300 mb-1 text-[10px]">Provider:</label>
+                <select id="jarvisProviderSelect" class="w-full bg-black/60 border border-cyan-500/40 rounded px-2.5 py-1.5 text-cyan-200 font-mono text-xs">
+                  <option value="">(Use Global Default)</option>
+                  <option value="ollama">Ollama (Local)</option>
+                  <option value="jan">Jan (Local)</option>
+                  <option value="groq">Groq (Cloud)</option>
+                  <option value="gemini">Gemini (Google)</option>
+                  <option value="codex">Codex / OpenAI</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1 text-[10px]">Model:</label>
+                <select id="jarvisModelSelect" class="w-full bg-black/60 border border-cyan-500/40 rounded px-2.5 py-1.5 text-cyan-200 font-mono text-xs">
+                  <option value="">(Use Global Default)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- ULTRON Engine -->
+          <div class="p-3 rounded-lg bg-red-950/30 border border-red-500/30 space-y-2">
+            <div class="flex items-center gap-2 text-red-400 font-bold">
+              <span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span>
+              <span>U.L.T.R.O.N. ENGINE</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-slate-300 mb-1 text-[10px]">Provider:</label>
+                <select id="ultronProviderSelect" class="w-full bg-black/60 border border-red-500/40 rounded px-2.5 py-1.5 text-red-200 font-mono text-xs">
+                  <option value="">(Use Global Default)</option>
+                  <option value="ollama">Ollama (Local)</option>
+                  <option value="jan">Jan (Local)</option>
+                  <option value="groq">Groq (Cloud)</option>
+                  <option value="gemini">Gemini (Google)</option>
+                  <option value="codex">Codex / OpenAI</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-300 mb-1 text-[10px]">Model:</label>
+                <select id="ultronModelSelect" class="w-full bg-black/60 border border-red-500/40 rounded px-2.5 py-1.5 text-red-200 font-mono text-xs">
+                  <option value="">(Use Global Default)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Global Default Engine (Fallback) Selector Tabs -->
+        <div class="p-3.5 rounded-xl bg-black/50 border border-slate-700 space-y-3 text-xs font-mono">
+          <div class="flex items-center gap-2 text-slate-300 font-bold border-b border-slate-700 pb-2">
+            <i data-lucide="server" class="w-4 h-4 text-slate-400"></i>
+            <span>GLOBAL DEFAULT ENGINE (FALLBACK)</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5">
+          <button onclick="selectProviderTab('ollama')" id="tab-ollama" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-cyan-950/80 border-cyan-400 text-cyan-300 font-bold">
+            <div>OLLAMA</div>
+            <div class="text-[9px] text-emerald-400">LOCAL</div>
+          </button>
+          <button onclick="selectProviderTab('jan')" id="tab-jan" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400">
+            <div>JAN</div>
+            <div class="text-[9px] text-slate-500">LOCAL</div>
+          </button>
+          <button onclick="selectProviderTab('groq')" id="tab-groq" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400">
+            <div>GROQ</div>
+            <div class="text-[9px] text-amber-400">ULTRA-FAST</div>
+          </button>
+          <button onclick="selectProviderTab('gemini')" id="tab-gemini" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400">
+            <div>GEMINI</div>
+            <div class="text-[9px] text-purple-400">GOOGLE</div>
+          </button>
+          <button onclick="selectProviderTab('codex')" id="tab-codex" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400">
+            <div>CODEX</div>
+            <div id="codexAuthTag" class="text-[9px] text-cyan-400">DETECTED</div>
+          </button>
+        </div>
+
+        <!-- Provider Specific Options -->
+        <div id="providerOptions" class="space-y-3 text-xs font-mono"></div>
+        </div>
+
+        <!-- Dedicated API Keys Section -->
+        <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-xs font-mono">
+          <div class="flex items-center justify-between text-cyan-300 font-bold border-b border-cyan-500/20 pb-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="key" class="w-4 h-4 text-cyan-400"></i>
+              <span>CLOUD API KEYS (GROQ & GEMINI)</span>
+            </div>
+            <span class="text-[10px] text-slate-400 font-normal">Stored locally in config</span>
+          </div>
+
+          <!-- Groq API Key Field -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-amber-300 font-semibold flex items-center gap-1.5">
+                <span>Groq API Key</span>
+                <span id="groqKeyStatusPill" class="text-[9px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800">NOT SET</span>
+              </label>
+              <a href="https://console.groq.com/keys" target="_blank" class="text-[10px] text-cyan-400 hover:underline flex items-center gap-1">
+                <span>Get Free Key</span>
+                <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+              </a>
+            </div>
+            <div class="relative">
+              <input type="password" id="globalGroqKeyInput" placeholder="gsk_..."
+                class="w-full bg-black/70 border border-amber-500/40 rounded-lg px-3 py-1.5 text-amber-200 placeholder-slate-600 focus:outline-none focus:border-amber-400 font-mono text-xs" />
+              <button type="button" onclick="togglePasswordVisibility('globalGroqKeyInput')" class="absolute right-2.5 top-2 text-slate-400 hover:text-white">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Gemini API Key Field -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-purple-300 font-semibold flex items-center gap-1.5">
+                <span>Gemini API Key</span>
+                <span id="geminiKeyStatusPill" class="text-[9px] px-1.5 py-0.2 rounded bg-purple-950 text-purple-300 border border-purple-800">NOT SET</span>
+              </label>
+              <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-[10px] text-cyan-400 hover:underline flex items-center gap-1">
+                <span>Get Free Key</span>
+                <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+              </a>
+            </div>
+            <div class="relative">
+              <input type="password" id="globalGeminiKeyInput" placeholder="AIzaSy..."
+                class="w-full bg-black/70 border border-purple-500/40 rounded-lg px-3 py-1.5 text-purple-200 placeholder-slate-600 focus:outline-none focus:border-purple-400 font-mono text-xs" />
+              <button type="button" onclick="togglePasswordVisibility('globalGeminiKeyInput')" class="absolute right-2.5 top-2 text-slate-400 hover:text-white">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real Email Account Integration Section -->
+        <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-xs font-mono">
+          <div class="flex items-center justify-between text-cyan-300 font-bold border-b border-cyan-500/20 pb-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="mail" class="w-4 h-4 text-cyan-400"></i>
+              <span>REAL EMAIL ACCOUNT INTEGRATION (IMAP)</span>
+            </div>
+            <span id="emailConnStatusBadge" class="text-[9px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">NOT CONNECTED</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-slate-300 mb-1">Email Provider:</label>
+              <select id="emailProviderSelect" class="w-full bg-black/70 border border-cyan-500/40 rounded px-2.5 py-1.5 text-cyan-200 font-mono text-xs">
+                <option value="gmail">Gmail (imap.gmail.com)</option>
+                <option value="outlook">Outlook / Hotmail (office365.com)</option>
+                <option value="yahoo">Yahoo Mail (mail.yahoo.com)</option>
+                <option value="icloud">Apple iCloud (mail.me.com)</option>
+                <option value="proton">Proton Mail Bridge (127.0.0.1:1143)</option>
+                <option value="custom">Custom IMAP</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-300 mb-1">Your Email Address:</label>
+              <input type="email" id="emailUserAddress" placeholder="you@gmail.com" class="w-full bg-black/70 border border-cyan-500/40 rounded px-2.5 py-1.5 text-cyan-200 placeholder-slate-600 text-xs font-mono" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-slate-300">Password / App Password:</label>
+              <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-[10px] text-cyan-400 hover:underline">
+                Google App Password Guide
+              </a>
+            </div>
+            <div class="relative">
+              <input type="password" id="emailUserPassword" placeholder="Enter App Password (or account password)..." class="w-full bg-black/70 border border-cyan-500/40 rounded px-2.5 py-1.5 text-cyan-200 placeholder-slate-600 focus:outline-none font-mono text-xs" />
+              <button type="button" onclick="togglePasswordVisibility('emailUserPassword')" class="absolute right-2.5 top-2 text-slate-400 hover:text-white">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <span id="emailSyncFeedbackText" class="text-[10px] text-slate-400 truncate max-w-[280px]"></span>
+            <button type="button" onclick="connectAndSyncRealEmail()" id="emailConnectBtn" class="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1.5 shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+              <span>Connect & Fetch Real Inbox</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Wake Words Info -->
+        <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/20 text-xs font-mono space-y-1">
+          <div class="text-cyan-300 font-bold flex items-center gap-2">
+            <i data-lucide="mic" class="w-4 h-4 text-cyan-400"></i>
+            WAKE PHRASES & AGENT CAPABILITIES
+          </div>
+          <p class="text-[11px] text-slate-400">
+            • Say <strong>"Jarvis, compare prices of [item]"</strong> to search live stores.<br>
+            • Say <strong>"Jarvis, check my projects"</strong> to inspect code in your configured projects folder.<br>
+            • Say <strong>"Jarvis, check my emails"</strong> to read incoming transmissions.<br>
+            • Say <strong>"Ultron [command]"</strong> for the ominous synthetic intelligence.
+          </p>
+        </div>
+      </div>
+
+      <!-- Sticky Footer -->
+      <div class="flex items-center justify-between border-t border-cyan-500/30 px-6 py-4 bg-black/80 backdrop-blur-md">
+        <span class="text-[10px] text-slate-400 font-mono">Press ESC or click outside to dismiss</span>
+        <div class="flex items-center gap-3">
+          <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-lg bg-black/50 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-mono transition">Close</button>
+          <button onclick="saveAndApplySettings()" class="px-5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-bold text-xs font-mono transition shadow-[0_0_15px_rgba(0,240,255,0.4)]">Apply Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT APPLICATION LOGIC -->
+  <script>
+    lucide.createIcons();
+
+    const PERSONAS = {
+      jarvis: {
+        id: 'jarvis',
+        title: 'Jarvis',
+        subBadge: 'Personal Assistant',
+        colorHex: 0x38bdf8, // Sky Blue
+        coreColorHex: 0x0284c7,
+        secondaryHex: 0x818cf8, // Indigo
+        cssGlow: '#38bdf8',
+        cssCore: '#0284c7',
+        panelBg: 'rgba(10, 15, 29, 0.82)'
+      },
+      ultron: {
+        id: 'ultron',
+        title: 'Ultron',
+        subBadge: 'Autonomous Sentinel',
+        colorHex: 0xf43f5e, // Rose Red
+        coreColorHex: 0xbe123c,
+        secondaryHex: 0xfb923c, // Orange
+        cssGlow: '#f43f5e',
+        cssCore: '#be123c',
+        panelBg: 'rgba(23, 7, 12, 0.85)'
+      }
+    };
+
+    let activePersona = 'jarvis';
+    let appState = {
+      activeProvider: 'ollama',
+      activeModel: 'llama3.2:3b',
+      jarvisProvider: null,
+      jarvisModel: null,
+      ultronProvider: null,
+      ultronModel: null,
+      selectedTab: 'ollama',
+      isSpeaking: false,
+      micActive: false,
+      chatHistory: [],
+      projects: [],
+      emails: []
+    };
+
+    // -------------------------------------------------------------
+    // THREE.JS ARCHITECTURAL SENTINEL ORB (CRISP & GEOMETRIC)
+    // -------------------------------------------------------------
+    let scene, camera, renderer;
+    let coreMesh, innerCore, haloGroup, particleSwarm;
+    let audioReactiveScale = 1.0;
+    let targetAudioScale = 1.0;
+
+    function initVisualizer() {
+      const container = document.getElementById('canvas-container');
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+      camera.position.z = 5.2;
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      const p = PERSONAS[activePersona];
+
+      // 1. Crisp Precision Geometric Core (Icosahedron Wireframe with Clean Facets)
+      const coreGeo = new THREE.IcosahedronGeometry(1.22, 2);
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: p.colorHex,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.75
+      });
+      coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      scene.add(coreMesh);
+
+      // 2. Translucent Inner Octahedron Anchor
+      const innerGeo = new THREE.OctahedronGeometry(0.72, 0);
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: p.coreColorHex,
+        wireframe: false,
+        transparent: true,
+        opacity: 0.4
+      });
+      innerCore = new THREE.Mesh(innerGeo, innerMat);
+      coreMesh.add(innerCore);
+
+      // 3. Precision Latitude / Meridian Gimbal Rings (Fixed Geometry, Zero Jitter)
+      haloGroup = new THREE.Group();
+      scene.add(haloGroup);
+
+      const ringConfig = [
+        { radius: 1.85, tube: 0.012, rotX: Math.PI / 4, rotY: 0, opacity: 0.45 },
+        { radius: 2.30, tube: 0.010, rotX: -Math.PI / 3, rotY: Math.PI / 6, opacity: 0.30 },
+        { radius: 2.75, tube: 0.008, rotX: Math.PI / 6, rotY: Math.PI / 3, opacity: 0.20 }
+      ];
+
+      ringConfig.forEach(cfg => {
+        const ringGeo = new THREE.TorusGeometry(cfg.radius, cfg.tube, 16, 128);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: p.colorHex,
+          transparent: true,
+          opacity: cfg.opacity
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = cfg.rotX;
+        ring.rotation.y = cfg.rotY;
+        haloGroup.add(ring);
+      });
+
+      // 4. Clean Constellation Particle Nodes (Subtle, Clean)
+      const particleCount = 280;
+      const particleGeo = new THREE.BufferGeometry();
+      const pos = new Float32Array(particleCount * 3);
+      for (let i = 0; i < particleCount * 3; i += 3) {
+        const r = 1.9 + Math.random() * 2.8;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos((Math.random() * 2) - 1);
+        pos[i] = r * Math.sin(phi) * Math.cos(theta);
+        pos[i + 1] = r * Math.sin(phi) * Math.sin(theta);
+        pos[i + 2] = r * Math.cos(phi);
+      }
+      particleGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const particleMat = new THREE.PointsMaterial({
+        size: 0.030,
+        color: p.colorHex,
+        transparent: true,
+        opacity: 0.55
+      });
+      particleSwarm = new THREE.Points(particleGeo, particleMat);
+      scene.add(particleSwarm);
+
+      window.addEventListener('resize', onWindowResize);
+      animateVisualizer();
+    }
+
+    function onWindowResize() {
+      if (!renderer || !camera) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    let clock = new THREE.Clock();
+    function animateVisualizer() {
+      requestAnimationFrame(animateVisualizer);
+      const elapsed = clock.getElapsedTime();
+
+      // Stable, dignified scale pulse (crisp and non-liquid)
+      audioReactiveScale = THREE.MathUtils.lerp(audioReactiveScale, targetAudioScale, 0.12);
+      coreMesh.scale.set(audioReactiveScale, audioReactiveScale, audioReactiveScale);
+
+      // Clean, constant mechanical rotations without mesh-wobble
+      coreMesh.rotation.y = elapsed * 0.18;
+      coreMesh.rotation.x = elapsed * 0.12;
+
+      innerCore.rotation.y = -elapsed * 0.28;
+      innerCore.rotation.z = elapsed * 0.15;
+
+      if (haloGroup) {
+        haloGroup.children.forEach((r, idx) => {
+          r.rotation.z += 0.0025 * (idx % 2 === 0 ? 1 : -1);
+          r.rotation.y += 0.0018 * (idx + 1);
+        });
+      }
+
+      particleSwarm.rotation.y = elapsed * 0.02;
+      renderer.render(scene, camera);
+    }
+
+    // -------------------------------------------------------------
+    // PERSONA MANAGEMENT
+    // -------------------------------------------------------------
+    function setPersona(personaKey) {
+      if (!PERSONAS[personaKey]) return;
+      activePersona = personaKey;
+      const p = PERSONAS[personaKey];
+
+      document.documentElement.style.setProperty('--persona-glow', p.cssGlow);
+      document.documentElement.style.setProperty('--persona-core', p.cssCore);
+      document.documentElement.style.setProperty('--persona-bg', p.panelBg);
+
+      const title = document.getElementById('personaTitle');
+      const sub = document.getElementById('personaSubBadge');
+      const icon = document.getElementById('aiIcon');
+      const badgeIcon = document.getElementById('personaBadgeIcon');
+      const toggleLabel = document.getElementById('personaToggleLabel');
+
+      title.innerText = p.title;
+      sub.innerText = p.subBadge;
+
+      if (personaKey === 'ultron') {
+        title.className = "text-xl font-bold tracking-tight text-rose-300 drop-shadow-sm transition-colors duration-500";
+        sub.className = "text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-950/60 text-rose-300 border border-rose-500/20";
+        icon.className = "w-5 h-5 text-rose-400";
+        badgeIcon.className = "w-10 h-10 rounded-2xl flex items-center justify-center bg-rose-500/10 border border-rose-500/30 text-rose-400 shadow-[0_0_20px_rgba(244,63,94,0.25)] transition-all duration-500";
+        toggleLabel.innerText = "Jarvis Persona";
+      } else {
+        title.className = "text-xl font-bold tracking-tight text-white drop-shadow-sm transition-colors duration-500";
+        sub.className = "text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/5 text-slate-300 border border-white/10";
+        icon.className = "w-5 h-5 text-sky-400";
+        badgeIcon.className = "w-10 h-10 rounded-2xl flex items-center justify-center bg-sky-500/10 border border-sky-400/30 text-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.2)] transition-all duration-500";
+        toggleLabel.innerText = "Ultron Persona";
+      }
+
+      if (coreMesh) {
+        coreMesh.material.color.setHex(p.colorHex);
+        if (innerCore) innerCore.material.color.setHex(p.coreColorHex);
+        if (particleSwarm) particleSwarm.material.color.setHex(p.colorHex);
+        if (haloGroup) {
+          haloGroup.children.forEach(r => r.material.color.setHex(p.colorHex));
+        }
+      }
+
+      // Update HUD to show this persona's active engine
+      updateHudForPersona(personaKey);
+    }
+
+    function getPersonaEngine(persona) {
+      const prov = persona === 'ultron'
+        ? (appState.ultronProvider || appState.activeProvider)
+        : (appState.jarvisProvider || appState.activeProvider);
+      const mdl = persona === 'ultron'
+        ? (appState.ultronModel || appState.activeModel)
+        : (appState.jarvisModel || appState.activeModel);
+      return { provider: prov, model: mdl };
+    }
+
+    function updateHudForPersona(persona) {
+      const { provider, model } = getPersonaEngine(persona);
+      const tag = document.getElementById('topRightModelTag');
+      if (tag) tag.innerText = model;
+      const engineTag = document.getElementById('engineStatusTag');
+      if (engineTag) engineTag.innerText = `${provider} • ${model}`;
+      const drawerText = document.getElementById('drawerEngineText');
+      if (drawerText) drawerText.innerText = `${provider.toUpperCase()} (${model})`;
+    }
+
+    function togglePersona() {
+      setPersona(activePersona === 'jarvis' ? 'ultron' : 'jarvis');
+      speakResponse(`${PERSONAS[activePersona].title} online.`);
+    }
+
+    // -------------------------------------------------------------
+    // SPEECH RECOGNITION & WAKE WORDS
+    // -------------------------------------------------------------
+    let recognition = null;
+    let synth = window.speechSynthesis;
+    let isRestarting = false;
+    let micStream = null;
+
+    // Wake-state machine variables (fixes cutting off user mid-sentence)
+    let isAwakeListening = false;
+    let wakeSilenceTimer = null;
+    let accumulatedUserPrompt = '';
+
+    async function ensureMicrophonePermission() {
+      try {
+        if (!micStream) {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          console.log('[MIC] Hardware audio stream acquired.');
+          updateMicStatus('MIC LISTENING // 24/7 ACTIVE');
+        }
+        return true;
+      } catch (err) {
+        console.warn('[MIC] getUserMedia prompt status:', err.name);
+        updateMicStatus('MIC PERMISSION REQUIRED');
+        return false;
+      }
+    }
+
+    function updateMicStatus(statusText) {
+      const el = document.getElementById('micPermissionStatus');
+      if (el) el.innerText = statusText;
+    }
+
+    async function handleMicClick() {
+      console.log('[MIC] User clicked mic pill button.');
+      const granted = await ensureMicrophonePermission();
+      if (granted) {
+        autoStartSpeechEngine();
+        updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+        speakResponse('Microphone active. I am listening, sir.');
+      } else {
+        updatePillUI('CLICK TO GRANT MIC PERMISSION', false);
+      }
+    }
+
+    async function autoStartSpeechEngine() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        document.getElementById('micPillText').innerText = 'SPEECH API NOT SUPPORTED';
+        return;
+      }
+
+      const hasMic = await ensureMicrophonePermission();
+
+      if (!recognition) {
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = () => {
+          appState.micActive = true;
+          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+        };
+
+        recognition.onresult = (event) => {
+          if (appState.isSpeaking) return;
+
+          let interim = '';
+          let final = '';
+
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const trans = event.results[i][0].transcript;
+            if (event.results[i].isFinal) final += trans;
+            else interim += trans;
+          }
+
+          const heardAll = (final || interim).toLowerCase().trim();
+          if (heardAll) {
+            document.getElementById('heardTranscriptFeedback').innerText = `HEARD: "${heardAll}"`;
+          }
+
+          // Case 1: Already awake and capturing user's spoken sentence
+          if (isAwakeListening) {
+            if (heardAll.length > 0) {
+              accumulatedUserPrompt = heardAll;
+              updatePillUI(`CAPTURING: "${heardAll.slice(0, 32)}..."`, true);
+
+              // Reset silence timer on every new speech chunk
+              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
+              wakeSilenceTimer = setTimeout(() => {
+                isAwakeListening = false;
+                const cmdToSend = accumulatedUserPrompt.trim();
+                accumulatedUserPrompt = '';
+                if (cmdToSend.length > 1) {
+                  updatePillUI('PROCESSING COMMAND...', true);
+                  dispatchCommand(cmdToSend);
+                } else {
+                  updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+                }
+              }, 2200); // 2.2 seconds of silence before dispatching
+            }
+            return;
+          }
+
+          // Case 2: Wake Word Detection
+          const isJarvis = heardAll.includes('jarvis') || heardAll.includes('service') || heardAll.includes('travis');
+          const isUltron = heardAll.includes('ultron') || heardAll.includes('ultra');
+
+          if (isJarvis || isUltron) {
+            const targetPersona = isUltron ? 'ultron' : 'jarvis';
+            if (activePersona !== targetPersona) setPersona(targetPersona);
+
+            const trigger = isUltron ? 'ultron' : 'jarvis';
+            const splitIndex = heardAll.indexOf(trigger);
+            const userCommand = splitIndex >= 0 ? heardAll.slice(splitIndex + trigger.length).trim() : '';
+
+            updatePillUI(`WOKE UP: "${targetPersona.toUpperCase()}"`, true);
+            targetAudioScale = 1.45;
+
+            // If user spoke the entire prompt in one sentence ("Jarvis compare prices of RTX 4070")
+            if (userCommand.length > 5) {
+              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
+              wakeSilenceTimer = setTimeout(() => {
+                dispatchCommand(userCommand);
+              }, 1800);
+            } else {
+              // User said just the wake word alone ("Jarvis" or "Ultron")
+              // Enter awake listening mode WITHOUT cutting them off!
+              isAwakeListening = true;
+              accumulatedUserPrompt = '';
+              updatePillUI(`AWAKE // STATE YOUR PROMPT...`, true);
+
+              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
+              wakeSilenceTimer = setTimeout(() => {
+                if (isAwakeListening && !accumulatedUserPrompt) {
+                  isAwakeListening = false;
+                  updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+                }
+              }, 6000); // Wait up to 6 seconds for the user to start speaking their request
+            }
+          }
+        };
+
+        recognition.onerror = (e) => {
+          console.warn('[RECOGNITION ERROR]:', e.error);
+          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            updateMicStatus('MIC PERMISSION BLOCKED IN BROWSER');
+            updatePillUI('MIC BLOCKED // CLICK TO UNBLOCK', false);
+          }
+        };
+
+        recognition.onend = () => {
+          appState.micActive = false;
+          if (!appState.isSpeaking && !isRestarting) {
+            isRestarting = true;
+            setTimeout(() => {
+              try {
+                recognition.start();
+                appState.micActive = true;
+              } catch (err) {}
+              isRestarting = false;
+            }, 300);
+          }
+        };
+      }
+
+      try {
+        recognition.start();
+        appState.micActive = true;
+      } catch (e) {}
+    }
+
+    // Auto-trigger and guarantee microphone start on page load & interactions
+    ['click', 'pointerdown', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, () => {
+        ensureMicrophonePermission().then(() => autoStartSpeechEngine());
+      });
+    });
+
+    // Also try immediately upon loading
+    window.addEventListener('load', () => {
+      navigator.mediaDevices?.getUserMedia({ audio: true }).then(() => {
+        autoStartSpeechEngine();
+      }).catch(() => {});
+    });
+
+    function updatePillUI(text, activePulse) {
+      document.getElementById('micPillText').innerText = text;
+      const dot = document.getElementById('micPillDot');
+      if (activePulse) {
+        dot.classList.add('bg-emerald-400');
+        dot.classList.remove('bg-cyan-400');
+      } else {
+        dot.classList.add('bg-cyan-400');
+        dot.classList.remove('bg-emerald-400');
+      }
+    }
+
+    // -------------------------------------------------------------
+    // HIGH-DEFINITION NEURAL VOICE AUDIO ENGINE
+    // -------------------------------------------------------------
+    let currentAudio = null;
+    let subtitleTrackingInterval = null;
+
+    function renderDynamicSubtitles(fullText, wordsSpokenCount, totalWords) {
+      const subContent = document.getElementById('speechSubtitlesContent');
+      if (!subContent) return;
+
+      const words = fullText.split(/\s+/).filter(w => w.length > 0);
+      const remainingWords = words.slice(wordsSpokenCount);
+
+      if (remainingWords.length === 0) {
+        subContent.innerHTML = `<span class="text-slate-500 italic">...</span>`;
+      } else {
+        // Show remaining words with the current active spoken word highlighted
+        const firstWord = remainingWords[0];
+        const rest = remainingWords.slice(1).join(' ');
+        const isUltron = activePersona === 'ultron';
+        const highlightClass = isUltron ? 'text-red-400 font-bold drop-shadow-[0_0_8px_rgba(255,0,59,0.8)]' : 'text-cyan-300 font-bold drop-shadow-[0_0_8px_rgba(0,240,255,0.8)]';
+        subContent.innerHTML = `<span class="${highlightClass}">${escapeHtml(firstWord)}</span> <span class="text-slate-300">${escapeHtml(rest)}</span>`;
+      }
+    }
+
+    async function speakResponse(text) {
+      if (!text || !text.trim()) return;
+
+      if (subtitleTrackingInterval) {
+        clearInterval(subtitleTrackingInterval);
+        subtitleTrackingInterval = null;
+      }
+
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio = null;
+      }
+      if (synth) synth.cancel();
+
+      const cleanVoiceText = text
+        .replace(/```[\s\S]*?```/g, 'I have displayed the details on your agent deck.')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/[*_#]/g, '')
+        .trim();
+
+      const sub = document.getElementById('speechSubtitles');
+      if (sub) {
+        sub.classList.remove('opacity-0');
+        renderDynamicSubtitles(cleanVoiceText, 0, cleanVoiceText.split(/\s+/).length);
+      }
+      updatePillUI(`${PERSONAS[activePersona].title} SPEAKING...`, true);
+
+      appState.isSpeaking = true;
+      targetAudioScale = 1.45;
+
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: cleanVoiceText,
+            persona: activePersona
+          })
+        });
+
+        if (!res.ok) throw new Error('TTS synthesis failed');
+
+        const blob = await res.blob();
+        const audioUrl = URL.createObjectURL(blob);
+        currentAudio = new Audio(audioUrl);
+
+        const words = cleanVoiceText.split(/\s+/).filter(w => w.length > 0);
+        const totalWords = words.length;
+
+        // Synchronize subtitle word decrement with audio playback position
+        currentAudio.ontimeupdate = () => {
+          if (currentAudio && currentAudio.duration) {
+            const fraction = Math.min(1.0, currentAudio.currentTime / currentAudio.duration);
+            const wordsConsumed = Math.floor(fraction * totalWords);
+            renderDynamicSubtitles(cleanVoiceText, wordsConsumed, totalWords);
+          }
+        };
+
+        currentAudio.onended = () => {
+          if (subtitleTrackingInterval) clearInterval(subtitleTrackingInterval);
+          appState.isSpeaking = false;
+          targetAudioScale = 1.0;
+          if (sub) sub.classList.add('opacity-0');
+          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+          currentAudio = null;
+        };
+
+        currentAudio.onerror = (e) => {
+          console.warn('[AUDIO TAG ERROR]:', e);
+          fallbackSpeechSynth(cleanVoiceText);
+        };
+
+        const playPromise = currentAudio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(e => {
+            console.warn('[AUTOPLAY BLOCKED / ERROR]:', e.message);
+            fallbackSpeechSynth(cleanVoiceText);
+          });
+        }
+
+      } catch (err) {
+        console.warn('Neural TTS fallback:', err.message);
+        fallbackSpeechSynth(cleanVoiceText);
+      }
+    }
+
+    function fallbackSpeechSynth(text) {
+      if (!window.speechSynthesis) {
+        appState.isSpeaking = false;
+        targetAudioScale = 1.0;
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = activePersona === 'ultron' ? 1.25 : 1.0;
+
+        const words = text.split(/\s+/).filter(w => w.length > 0);
+        const totalWords = words.length;
+        let wordsIndex = 0;
+
+        utterance.onboundary = (event) => {
+          if (event.name === 'word') {
+            wordsIndex++;
+            renderDynamicSubtitles(text, wordsIndex, totalWords);
+          }
+        };
+
+        utterance.onend = () => {
+          appState.isSpeaking = false;
+          targetAudioScale = 1.0;
+          const sub = document.getElementById('speechSubtitles');
+          if (sub) sub.classList.add('opacity-0');
+          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+        };
+        utterance.onerror = () => {
+          appState.isSpeaking = false;
+          targetAudioScale = 1.0;
+        };
+        window.speechSynthesis.speak(utterance);
+      } catch (e) {
+        appState.isSpeaking = false;
+        targetAudioScale = 1.0;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // DISPATCH COMMAND & AGENT TOOLS
+    // -------------------------------------------------------------
+    async function dispatchCommand(promptText) {
+      if (!promptText) return;
+
+      appendChatMessage('user', promptText);
+      appState.chatHistory.push({ role: 'user', content: promptText });
+
+      targetAudioScale = 1.35;
+      updatePillUI('AGENT EXECUTING TASK...', true);
+
+      try {
+        // Resolve per-persona provider/model (persona-specific > global)
+        const personaProv = activePersona === 'ultron'
+          ? (appState.ultronProvider || appState.activeProvider)
+          : (appState.jarvisProvider || appState.activeProvider);
+        const personaModel = activePersona === 'ultron'
+          ? (appState.ultronModel || appState.activeModel)
+          : (appState.jarvisModel || appState.activeModel);
+
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: appState.chatHistory,
+            provider: personaProv,
+            model: personaModel,
+            persona: activePersona
+          })
+        });
+
+        const data = await response.json();
+        const reply = data.message ? data.message.content : 'Understood, sir.';
+
+        if (data.toolExecution) {
+          showToolCard(data.toolExecution);
+          if (data.toolExecution.name === 'compare_prices') {
+            renderPriceComparison(data.toolExecution.result);
+          } else if (data.toolExecution.name === 'project_helper') {
+            switchDeckTab('projects');
+            loadProjectsList();
+          } else if (data.toolExecution.name === 'email_assistant') {
+            switchDeckTab('emails');
+            renderEmailsList(data.toolExecution.result);
+          }
+        }
+
+        appendChatMessage('assistant', reply);
+        appState.chatHistory.push({ role: 'assistant', content: reply });
+
+        speakResponse(reply);
+
+      } catch (err) {
+        console.error('Dispatch error:', err);
+        const errReply = "Telemetry connection interrupted, sir.";
+        appendChatMessage('system', errReply);
+        speakResponse(errReply);
+      } finally {
+        targetAudioScale = 1.0;
+      }
+    }
+
+    // Quick Action Trigger
+    function triggerQuickAction(type) {
+      switch (type) {
+        case 'price':
+          dispatchCommand('Compare prices of RTX 4070');
+          break;
+        case 'projects':
+          dispatchCommand('Check my personal projects');
+          break;
+        case 'email':
+          dispatchCommand('Check my emails');
+          break;
+        case 'weather':
+          dispatchCommand('Check the weather');
+          break;
+        case 'media':
+          dispatchCommand('Play music');
+          break;
+        case 'system':
+          dispatchCommand('Check system diagnostics and hardware specs');
+          break;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // AGENT DRAWER TABS & VIEWS
+    // -------------------------------------------------------------
+    function toggleHudDeck() {
+      document.getElementById('hudDeck').classList.toggle('translate-x-full');
+    }
+
+    function switchDeckTab(tabKey) {
+      ['chat', 'skills', 'projects', 'emails', 'prices'].forEach(t => {
+        const btn = document.getElementById(`deckTab-${t}`);
+        const content = document.getElementById(`deckContent-${t}`);
+        if (btn && content) {
+          if (t === tabKey) {
+            btn.className = 'py-2 px-1 rounded-lg bg-cyan-950/80 border border-cyan-400 text-cyan-300 font-bold text-center';
+            content.classList.remove('hidden');
+          } else {
+            btn.className = 'py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300';
+            content.classList.add('hidden');
+          }
+        }
+      });
+      lucide.createIcons();
+      if (tabKey === 'skills') loadAgentSkills();
+    }
+
+    // Load Projects List
+    async function loadProjectsList() {
+      const container = document.getElementById('projectsListContainer');
+      container.innerHTML = '<div class="text-center py-4 text-slate-400 text-xs">Scanning configured projects directory...</div>';
+      try {
+        const res = await fetch('/api/projects');
+        const data = await res.json();
+        if (data.projects && data.projects.length > 0) {
+          appState.projects = data.projects;
+          container.innerHTML = data.projects.map(p => `
+            <div class="p-3 rounded-lg bg-black/50 border border-cyan-500/30 hover:border-cyan-400 transition cursor-pointer" onclick="inspectSingleProject('${p.name}')">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-bold text-cyan-300">${p.name}</span>
+                <span class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">${p.type}</span>
+              </div>
+              <div class="text-[10px] text-slate-400 flex items-center justify-between">
+                <span>${p.filesCount} files</span>
+                <span>Modified: ${p.lastModified}</span>
+              </div>
+            </div>
+          `).join('');
+        } else {
+          container.innerHTML = '<div class="text-center py-4 text-slate-500">No projects located in folder.</div>';
+        }
+      } catch (err) {
+        container.innerHTML = '<div class="text-center py-4 text-red-400">Failed to load projects.</div>';
+      }
+    }
+
+    function inspectSingleProject(name) {
+      dispatchCommand(`Inspect project ${name} in my personal directory`);
+    }
+
+    // Load & Render Interactive Emails
+    async function loadEmailsList() {
+      const container = document.getElementById('emailsListContainer');
+      container.innerHTML = '<div class="text-center py-4 text-slate-400 text-xs font-mono">Syncing inbox transmissions...</div>';
+      try {
+        const res = await fetch('/api/emails');
+        const data = await res.json();
+        renderEmailsList(data);
+      } catch (err) {
+        container.innerHTML = '<div class="text-center py-4 text-red-400 text-xs font-mono">Failed to sync emails.</div>';
+      }
+    }
+
+    function renderEmailsList(data) {
+      const container = document.getElementById('emailsListContainer');
+      const emails = (data && data.emails) ? data.emails : [];
+      const unreadCount = data ? data.unreadCount : 0;
+
+      const tabBtn = document.getElementById('deckTab-emails');
+      if (tabBtn) tabBtn.innerText = `INBOX (${unreadCount})`;
+
+      if (emails.length === 0) {
+        container.innerHTML = '<div class="text-center py-8 text-slate-500 font-mono text-xs">Inbox is empty.</div>';
+        return;
+      }
+
+      container.innerHTML = emails.map(e => `
+        <div class="p-3.5 rounded-xl bg-black/60 border ${e.unread ? 'border-cyan-400/80 shadow-[0_0_15px_rgba(0,240,255,0.15)] bg-cyan-950/20' : 'border-slate-800'} transition hover:border-cyan-400/50">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-cyan-300 text-xs truncate max-w-[260px]">${escapeHtml(e.sender)}</span>
+            <div class="flex items-center gap-2">
+              ${e.unread ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-700 font-bold">UNREAD</span>' : '<span class="text-[9px] text-slate-500">READ</span>'}
+              <span class="text-[10px] text-slate-500 font-mono">${e.date}</span>
+            </div>
+          </div>
+          <div class="font-semibold text-slate-200 text-xs mb-1.5">${escapeHtml(e.subject)}</div>
+          <div class="text-[11px] text-slate-300 whitespace-pre-wrap bg-black/40 p-2.5 rounded-lg border border-slate-800 font-sans leading-relaxed mb-2">
+            ${escapeHtml(e.body || e.summary)}
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
+            <button onclick="replyToEmail('${escapeHtml(e.sender)}', '${escapeHtml(e.subject)}')" class="px-2.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 text-[10px] font-mono transition flex items-center gap-1">
+              <i data-lucide="corner-up-left" class="w-2.5 h-2.5"></i>
+              <span>Reply</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function replyToEmail(sender, subject) {
+      const cleanSender = (sender || '').split('<')[0].replace(/['"]/g, '').trim();
+      const input = document.getElementById('bottomQuickInput');
+      input.value = `Draft reply to ${cleanSender} regarding "${subject}": `;
+      input.focus();
+    }
+
+    // Price Comparison View
+    function renderPriceComparison(data) {
+      switchDeckTab('prices');
+      const container = document.getElementById('priceComparisonResults');
+      if (!data) return;
+
+      container.innerHTML = `
+        <div class="p-4 rounded-xl bg-gradient-to-br from-cyan-950/60 to-black border border-cyan-400 shadow-lg">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] text-slate-400 uppercase tracking-widest font-mono">BEST MARKET MATCH</span>
+            <span class="text-xs font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-700">Save ${data.savingsPercentage || '15%'}</span>
+          </div>
+          <div class="text-base font-bold text-cyan-200 font-hud mb-1">${escapeHtml(data.item)}</div>
+          <div class="flex items-baseline gap-2 mb-3">
+            <span class="text-2xl font-black text-emerald-400 font-mono">${data.lowestPrice}</span>
+            <span class="text-xs text-slate-400 line-through">Avg: ${data.averagePrice}</span>
+          </div>
+          <div class="space-y-1.5 border-t border-cyan-500/20 pt-2 text-[11px]">
+            ${(data.offers || []).map(o => `
+              <div class="flex items-center justify-between p-2 rounded bg-black/40 border border-slate-800">
+                <span class="font-bold text-slate-200">${o.store}</span>
+                <div class="flex items-center gap-3">
+                  <span class="text-[10px] text-slate-400">${o.shipping}</span>
+                  <span class="font-mono font-bold text-cyan-300">$${o.price}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function runPriceSearchManual() {
+      const input = document.getElementById('priceSearchInput');
+      const val = input.value.trim();
+      if (!val) return;
+      dispatchCommand(`Compare prices of ${val}`);
+    }
+
+    // Chat Message Helpers
+    function handleDrawerKeyDown(e) {
+      if (e.key === 'Enter') sendChatMessageFromDrawer();
+    }
+
+    function sendChatMessageFromDrawer() {
+      const input = document.getElementById('drawerPromptInput');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      dispatchCommand(val);
+    }
+
+    function handleBottomInputKeyDown(e) {
+      if (e.key === 'Enter') sendBottomInput();
+    }
+
+    function sendBottomInput() {
+      const input = document.getElementById('bottomQuickInput');
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      dispatchCommand(val);
+    }
+
+    function appendChatMessage(role, text) {
+      const stream = document.getElementById('chatStream');
+      const div = document.createElement('div');
+      div.className = 'p-3 rounded-lg border text-xs';
+
+      if (role === 'user') {
+        div.className += ' bg-cyan-900/20 border-cyan-500/40 text-cyan-100 ml-4';
+        div.innerHTML = `<div class="font-bold text-cyan-400 mb-1">YOU</div><div>${escapeHtml(text)}</div>`;
+      } else if (role === 'assistant') {
+        const isUltron = activePersona === 'ultron';
+        div.className += isUltron ? ' bg-red-950/40 border-red-500/40 text-red-200 mr-2' : ' bg-cyan-950/40 border-cyan-400/40 text-cyan-200 mr-2';
+        div.innerHTML = `<div class="font-bold ${isUltron ? 'text-red-400' : 'text-cyan-300'} mb-1">
+          <span>${PERSONAS[activePersona].title}</span>
+        </div><div>${escapeHtml(text)}</div>`;
+      } else {
+        div.className += ' bg-red-950/40 border-red-500/40 text-red-200';
+        div.innerHTML = `<div class="font-bold text-red-400 mb-1">ALERT</div><div>${escapeHtml(text)}</div>`;
+      }
+
+      stream.appendChild(div);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function showToolCard(tool) {
+      const card = document.getElementById('toolExecutionCard');
+      const name = document.getElementById('toolExecutionName');
+      const output = document.getElementById('toolExecutionOutput');
+
+      card.classList.remove('hidden');
+      name.innerText = `Action: ${tool.name}`;
+      output.innerText = JSON.stringify(tool.result, null, 2);
+
+      document.getElementById('hudDeck').classList.remove('translate-x-full');
+      if (tool.name === 'email_assistant') {
+        switchDeckTab('emails');
+      } else if (tool.name === 'project_helper') {
+        switchDeckTab('projects');
+      } else if (tool.name === 'compare_prices') {
+        switchDeckTab('prices');
+      } else if (tool.name === 'weather_radar') {
+        switchDeckTab('chat');
+      } else if (tool.name === 'system_diagnostics' || tool.name === 'desktop_commander') {
+        switchDeckTab('chat');
+      } else {
+        switchDeckTab('chat');
+      }
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    // Per-Persona Model Dropdown Population
+    function getModelsForProvider(prov) {
+      if (prov === 'jan') {
+        return (appState.jan && appState.jan.models && appState.jan.models.length > 0)
+          ? appState.jan.models
+          : ['qwen2_5-coder-14b-instruct-q4_k_m', 'Jan-v3.5-4B-Q4_K_XL', 'Jan-v2-VL-high-Q4_K_M'];
+      } else if (prov === 'ollama') {
+        return (appState.ollama && appState.ollama.models && appState.ollama.models.length > 0)
+          ? appState.ollama.models
+          : ['llama3.2:3b'];
+      } else if (prov === 'groq') {
+        return ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'];
+      } else if (prov === 'gemini') {
+        return ['gemini-2.5-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'];
+      } else if (prov === 'codex') {
+        return ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo'];
+      }
+      return [];
+    }
+
+    function populatePersonaModelDropdown(providerSelectId, modelSelectId, savedProvider, savedModel) {
+      const provSel = document.getElementById(providerSelectId);
+      const modelSel = document.getElementById(modelSelectId);
+      if (!provSel || !modelSel) return;
+
+      // Set saved provider
+      if (savedProvider) provSel.value = savedProvider;
+
+      function refreshModels() {
+        const prov = provSel.value;
+        const models = prov ? getModelsForProvider(prov) : [];
+        modelSel.innerHTML = '<option value="">(Use Global Default)</option>';
+        models.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m;
+          opt.textContent = m;
+          if (m === savedModel) opt.selected = true;
+          modelSel.appendChild(opt);
+        });
+      }
+
+      refreshModels();
+      provSel.addEventListener('change', refreshModels);
+    }
+
+    // Settings Modal
+    function openSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+
+      // Populate current keys & email if saved
+      if (appState.config) {
+        if (appState.config.keys) {
+          const groqIn = document.getElementById('globalGroqKeyInput');
+          const geminiIn = document.getElementById('globalGeminiKeyInput');
+          if (groqIn && appState.config.keys.groq) {
+            groqIn.value = appState.config.keys.groq;
+            updateKeyPill('groqKeyStatusPill', true);
+          }
+          if (geminiIn && appState.config.keys.gemini) {
+            geminiIn.value = appState.config.keys.gemini;
+            updateKeyPill('geminiKeyStatusPill', true);
+          }
+        }
+        if (appState.config.emailAccount) {
+          const acc = appState.config.emailAccount;
+          const userIn = document.getElementById('emailUserAddress');
+          const provSel = document.getElementById('emailProviderSelect');
+          const passIn = document.getElementById('emailUserPassword');
+          if (userIn && acc.user) userIn.value = acc.user;
+          if (passIn && acc.pass) passIn.value = acc.pass;
+          if (provSel && acc.provider) provSel.value = acc.provider;
+          updateEmailAccountUI(acc.user || '', !!acc.connected);
+        }
+      }
+
+      selectProviderTab(appState.activeProvider);
+
+      // Populate per-persona engine dropdowns
+      populatePersonaModelDropdown(
+        'jarvisProviderSelect', 'jarvisModelSelect',
+        appState.jarvisProvider, appState.jarvisModel
+      );
+      populatePersonaModelDropdown(
+        'ultronProviderSelect', 'ultronModelSelect',
+        appState.ultronProvider, appState.ultronModel
+      );
+
+      lucide.createIcons();
+    }
+
+    async function connectAndSyncRealEmail() {
+      const provider = document.getElementById('emailProviderSelect').value;
+      const user = document.getElementById('emailUserAddress').value.trim();
+      const pass = document.getElementById('emailUserPassword').value.trim();
+      const feedback = document.getElementById('emailSyncFeedbackText');
+      const btn = document.getElementById('emailConnectBtn');
+
+      if (!user || !pass) {
+        feedback.className = 'text-[10px] text-amber-400 font-bold';
+        feedback.innerText = 'Please enter email and app password.';
+        return;
+      }
+
+      feedback.className = 'text-[10px] text-cyan-300 font-bold';
+      feedback.innerText = 'Connecting to IMAP server...';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/emails/connect', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider, user, pass })
+        });
+        const data = await res.json();
+        btn.disabled = false;
+
+        if (res.ok && data.success) {
+          feedback.className = 'text-[10px] text-emerald-400 font-bold';
+          feedback.innerText = `Connected! ${data.data.totalEmails} live emails fetched.`;
+          updateEmailAccountUI(user, true);
+          if (!appState.config) appState.config = {};
+          if (!appState.config.emailAccount) appState.config.emailAccount = {};
+          appState.config.emailAccount.user = user;
+          appState.config.emailAccount.connected = true;
+          renderEmailsList(data.data);
+          speakResponse(`Connected to ${user}. Live inbox synchronized.`);
+        } else {
+          feedback.className = 'text-[10px] text-red-400 font-bold';
+          feedback.innerText = data.error || 'Connection failed.';
+          updateEmailAccountUI(user, false);
+        }
+      } catch (err) {
+        btn.disabled = false;
+        feedback.className = 'text-[10px] text-red-400 font-bold';
+        feedback.innerText = 'Network error: ' + err.message;
+      }
+    }
+
+    function updateEmailAccountUI(emailAddress, isConnected) {
+      const statusBadge = document.getElementById('emailConnStatusBadge');
+      const bannerText = document.getElementById('deckEmailAccountText');
+      const bannerDot = document.getElementById('deckEmailStatusDot');
+
+      if (isConnected) {
+        if (statusBadge) {
+          statusBadge.className = 'text-[9px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 font-bold';
+          statusBadge.innerText = 'CONNECTED';
+        }
+        if (bannerText) bannerText.innerText = `Connected: ${emailAddress}`;
+        if (bannerDot) bannerDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+      } else {
+        if (statusBadge) {
+          statusBadge.className = 'text-[9px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold';
+          statusBadge.innerText = 'NOT CONNECTED';
+        }
+        if (bannerText) bannerText.innerText = emailAddress ? `Disconnected: ${emailAddress}` : 'Real email not connected';
+        if (bannerDot) bannerDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      }
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    // Dismiss modal on ESC key
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSettingsModal();
+    });
+
+    function togglePasswordVisibility(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    function updateKeyPill(pillId, hasKey) {
+      const p = document.getElementById(pillId);
+      if (!p) return;
+      if (hasKey) {
+        p.className = 'text-[9px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700';
+        p.innerText = 'SAVED';
+      } else {
+        p.className = 'text-[9px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800';
+        p.innerText = 'NOT SET';
+      }
+    }
+
+    function selectProviderTab(prov) {
+      appState.selectedTab = prov;
+      ['ollama', 'jan', 'groq', 'gemini', 'codex'].forEach(p => {
+        const tab = document.getElementById(`tab-${p}`);
+        if (!tab) return;
+        if (p === prov) {
+          tab.className = 'p-2 rounded-lg border text-xs font-mono text-center transition bg-cyan-950/80 border-cyan-400 text-cyan-300 font-bold';
+        } else {
+          tab.className = 'p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400';
+        }
+      });
+
+      const opt = document.getElementById('providerOptions');
+      if (prov === 'ollama') {
+        opt.innerHTML = `
+          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
+            <div class="flex items-center justify-between text-cyan-300 font-bold">
+              <span>OLLAMA ENGINE</span>
+              <span class="text-emerald-400 text-[10px]">LOCAL // CONNECTED</span>
+            </div>
+            <div>
+              <label class="block text-slate-300 mb-1">Model Name:</label>
+              <input type="text" id="modalModelInput" value="${appState.activeModel || 'llama3.2:3b'}" class="w-full bg-black/60 border border-slate-700 rounded px-3 py-1.5 text-cyan-200" />
+            </div>
+          </div>
+        `;
+      } else if (prov === 'jan') {
+        const janModels = (appState.jan && appState.jan.models && appState.jan.models.length > 0)
+          ? appState.jan.models
+          : ['qwen2_5-coder-14b-instruct-q4_k_m', 'Jan-v3.5-4B-Q4_K_XL', 'Jan-v2-VL-high-Q4_K_M'];
+
+        opt.innerHTML = `
+          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
+            <div class="flex items-center justify-between text-cyan-300 font-bold">
+              <span>JAN ENGINE (LOCAL)</span>
+              <span class="text-emerald-400 text-[10px] bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800">MODELS AUTO-DETECTED</span>
+            </div>
+            <div>
+              <label class="block text-slate-300 mb-1">Installed Jan Model:</label>
+              <select id="modalModelInput" class="w-full bg-black/60 border border-cyan-500/40 rounded px-3 py-1.5 text-cyan-200 font-mono">
+                ${janModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `;
+      } else if (prov === 'groq') {
+        const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'];
+        opt.innerHTML = `
+          <div class="p-3 rounded-lg bg-black/40 border border-amber-500/30 space-y-2">
+            <div class="flex items-center justify-between text-amber-300 font-bold">
+              <span>GROQ ENGINE (CLOUD LPUs)</span>
+              <span class="text-amber-400 text-[10px]">ULTRA-FAST INFERENCE</span>
+            </div>
+            <p class="text-slate-400 text-[11px]">Sub-second response speeds using LPUs. Set your key below.</p>
+            <div>
+              <label class="block text-slate-300 mb-1">Select Groq Model:</label>
+              <select id="modalModelInput" class="w-full bg-black/60 border border-amber-500/40 rounded px-3 py-1.5 text-amber-200 font-mono">
+                ${groqModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `;
+      } else if (prov === 'gemini') {
+        const geminiModels = ['gemini-2.5-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'];
+        opt.innerHTML = `
+          <div class="p-3 rounded-lg bg-black/40 border border-purple-500/30 space-y-2">
+            <div class="flex items-center justify-between text-purple-300 font-bold">
+              <span>GEMINI ENGINE (GOOGLE)</span>
+              <span class="text-purple-400 text-[10px]">DEEP REASONING</span>
+            </div>
+            <p class="text-slate-400 text-[11px]">Direct integration with Google Gemini Models. Set your key below.</p>
+            <div>
+              <label class="block text-slate-300 mb-1">Select Gemini Model:</label>
+              <select id="modalModelInput" class="w-full bg-black/60 border border-purple-500/40 rounded px-3 py-1.5 text-purple-200 font-mono">
+                ${geminiModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+        `;
+      } else if (prov === 'codex') {
+        opt.innerHTML = `
+          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
+            <div class="text-cyan-300 font-bold">CODEX / OPENAI</div>
+            <p class="text-slate-400 text-[11px]">Using auto-detected session token from PC.</p>
+            <input type="text" id="modalModelInput" value="${appState.activeModel || 'gpt-4o'}" class="w-full bg-black/60 border border-slate-700 rounded px-3 py-1.5 text-cyan-200" />
+          </div>
+        `;
+      }
+    }
+
+    async function saveAndApplySettings() {
+      const modelVal = document.getElementById('modalModelInput') ? document.getElementById('modalModelInput').value.trim() : appState.activeModel;
+      appState.activeProvider = appState.selectedTab;
+      appState.activeModel = modelVal;
+
+      // Read per-persona settings
+      const jProv = document.getElementById('jarvisProviderSelect')?.value || null;
+      const jModel = document.getElementById('jarvisModelSelect')?.value || null;
+      const uProv = document.getElementById('ultronProviderSelect')?.value || null;
+      const uModel = document.getElementById('ultronModelSelect')?.value || null;
+
+      appState.jarvisProvider = jProv || null;
+      appState.jarvisModel = jModel || null;
+      appState.ultronProvider = uProv || null;
+      appState.ultronModel = uModel || null;
+
+      const payload = {
+        activeProvider: appState.activeProvider,
+        activeModel: appState.activeModel,
+        jarvisProvider: appState.jarvisProvider,
+        jarvisModel: appState.jarvisModel,
+        ultronProvider: appState.ultronProvider,
+        ultronModel: appState.ultronModel,
+        keys: {}
+      };
+
+      const groqKey = document.getElementById('globalGroqKeyInput') ? document.getElementById('globalGroqKeyInput').value.trim() : '';
+      const geminiKey = document.getElementById('globalGeminiKeyInput') ? document.getElementById('globalGeminiKeyInput').value.trim() : '';
+
+      if (groqKey) {
+        payload.keys.groq = groqKey;
+        if (!appState.config) appState.config = {};
+        if (!appState.config.keys) appState.config.keys = {};
+        appState.config.keys.groq = groqKey;
+        updateKeyPill('groqKeyStatusPill', true);
+      }
+      if (geminiKey) {
+        payload.keys.gemini = geminiKey;
+        if (!appState.config) appState.config = {};
+        if (!appState.config.keys) appState.config.keys = {};
+        appState.config.keys.gemini = geminiKey;
+        updateKeyPill('geminiKeyStatusPill', true);
+      }
+
+      await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      // Update HUD to reflect current persona's engine
+      updateHudForPersona(activePersona);
+
+      closeSettingsModal();
+
+      // Speak confirmation with persona engine details
+      const { provider: curProv, model: curMdl } = getPersonaEngine(activePersona);
+      speakResponse(`Engine configuration updated. ${PERSONAS[activePersona].title} is now running on ${curProv}, model ${curMdl}.`);
+    }
+
+    // -------------------------------------------------------------
+    // WEBSOCKET NATIVE HARDWARE SPEECH STREAMING
+    // -------------------------------------------------------------
+    let ws = null;
+
+    function connectNativeVoiceSocket() {
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${window.location.host}`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        console.log('[NATIVE WS] Connected to Hardware Mic Bridge.');
+        updatePillUI('MIC ONLINE // SAY "JARVIS" OR "ULTRON"', true);
+        updateMicStatus('WINDOWS HARDWARE MIC // 24/7 ACTIVE');
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'VOICE_HEARD') {
+            const rawText = (data.text || '').toLowerCase().trim();
+            console.log('[WS VOICE HEARD]:', rawText);
+            document.getElementById('heardTranscriptFeedback').innerText = `HARDWARE MIC: "${rawText}"`;
+
+            const isJarvis = rawText.includes('jarvis') || rawText.includes('service') || rawText.includes('travis');
+            const isUltron = rawText.includes('ultron') || rawText.includes('ultra');
+
+            if (isJarvis || isUltron) {
+              const targetPersona = isUltron ? 'ultron' : 'jarvis';
+              if (activePersona !== targetPersona) setPersona(targetPersona);
+
+              const trigger = isUltron ? 'ultron' : 'jarvis';
+              const idx = rawText.indexOf(trigger);
+              const command = idx >= 0 ? rawText.slice(idx + trigger.length).trim() : '';
+
+              updatePillUI(`WOKE UP: "${targetPersona.toUpperCase()}"`, true);
+              targetAudioScale = 1.45;
+
+              // If hardware mic captured full phrase ("jarvis check my projects")
+              if (command.length > 3) {
+                dispatchCommand(command);
+              } else {
+                // Ensure browser Web Speech recognition is also awake and capturing
+                autoStartSpeechEngine();
+                isAwakeListening = true;
+                accumulatedUserPrompt = '';
+                updatePillUI(`AWAKE // STATE YOUR PROMPT...`, true);
+
+                if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
+                wakeSilenceTimer = setTimeout(() => {
+                  if (isAwakeListening && !accumulatedUserPrompt) {
+                    isAwakeListening = false;
+                    updatePillUI('MIC ONLINE // SAY "JARVIS" OR "ULTRON"', true);
+                  }
+                }, 7000);
+              }
+            }
+          }
+        } catch (e) {
+          console.error('WS parse error:', e);
+        }
+      };
+
+      ws.onclose = () => {
+        console.warn('[NATIVE WS] Disconnected. Reconnecting in 2s...');
+        setTimeout(connectNativeVoiceSocket, 2000);
+      };
+    }
+
+    // -------------------------------------------------------------
+    // FULL AGENT WORKSPACE (MISSION CONTROL & PROJECT CODE INTEGRATION)
+    // -------------------------------------------------------------
+    let wsState = {
+      selectedProject: null,
+      selectedFile: null,
+      activeSkill: 'code_builder',
+      engine: 'jan',
+      model: 'Jan-v3.5-4B-Q4_K_XL',
+      chatHistory: [],
+      skills: []
+    };
+
+    function toggleAgentWorkspace() {
+      const modal = document.getElementById('agentWorkspaceModal');
+      const isHidden = modal.classList.contains('hidden');
+      if (isHidden) {
+        modal.classList.remove('hidden');
+        initWorkspaceView();
+      } else {
+        modal.classList.add('hidden');
+      }
+    }
+
+    function initWorkspaceView() {
+      loadWorkspaceProjects();
+      loadAgentSkills();
+      syncWsEngineDropdowns();
+      lucide.createIcons();
+    }
+
+    function syncWsEngineDropdowns() {
+      const engSel = document.getElementById('wsEngineSelect');
+      const curProv = appState.activeProvider || 'jan';
+      if (engSel) {
+        engSel.value = curProv;
+        handleWsEngineChange();
+      }
+    }
+
+    function handleWsEngineChange() {
+      const engSel = document.getElementById('wsEngineSelect');
+      const mdlSel = document.getElementById('wsModelSelect');
+      if (!engSel || !mdlSel) return;
+
+      const prov = engSel.value;
+      wsState.engine = prov;
+      const models = getModelsForProvider(prov);
+
+      mdlSel.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('');
+      if (models.length > 0) {
+        mdlSel.value = (prov === appState.activeProvider && appState.activeModel) ? appState.activeModel : models[0];
+        wsState.model = mdlSel.value;
+      }
+    }
+
+    function handleWsModelChange() {
+      const mdlSel = document.getElementById('wsModelSelect');
+      if (mdlSel) wsState.model = mdlSel.value;
+    }
+
+    function handleWsSkillChange() {
+      const sel = document.getElementById('wsActiveSkillSelect');
+      const badge = document.getElementById('wsSkillCategoryBadge');
+      if (sel) {
+        wsState.activeSkill = sel.value;
+        const matched = (wsState.skills || []).find(s => s.id === sel.value);
+        if (badge && matched) {
+          badge.innerText = `${matched.category.toUpperCase()} AGENT`;
+        }
+      }
+    }
+
+    async function loadWorkspaceProjects() {
+      const listEl = document.getElementById('wsProjectList');
+      if (!listEl) return;
+      listEl.innerHTML = '<div class="text-center py-6 text-slate-500 text-xs">Scanning repositories...</div>';
+
+      try {
+        const res = await fetch('/api/projects');
+        const data = await res.json();
+        const projs = data.projects || [];
+        appState.projects = projs;
+
+        if (projs.length === 0) {
+          listEl.innerHTML = '<div class="text-center py-6 text-slate-600 text-xs">No projects found.</div>';
+          return;
+        }
+
+        listEl.innerHTML = projs.map(p => `
+          <div onclick="selectWorkspaceProject('${escapeHtml(p.name)}')" id="wsProjItem-${escapeHtml(p.name)}"
+            class="p-2.5 rounded-lg bg-black/60 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition flex items-center justify-between">
+            <div class="truncate max-w-[170px]">
+              <div class="font-bold text-cyan-200 text-xs truncate">${escapeHtml(p.name)}</div>
+              <div class="text-[10px] text-slate-400">${p.filesCount} files • ${p.type}</div>
+            </div>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
+          </div>
+        `).join('');
+
+        lucide.createIcons();
+      } catch (err) {
+        listEl.innerHTML = '<div class="text-center py-6 text-red-400 text-xs">Failed to load projects.</div>';
+      }
+    }
+
+    async function selectWorkspaceProject(projectName) {
+      wsState.selectedProject = projectName;
+      document.getElementById('wsSelectedProjectName').innerText = projectName;
+
+      // Highlight active project
+      document.querySelectorAll('#wsProjectList > div').forEach(el => {
+        el.className = el.className.replace('border-cyan-400 bg-cyan-950/40', 'border-slate-800 bg-black/60');
+      });
+      const activeEl = document.getElementById(`wsProjItem-${projectName}`);
+      if (activeEl) {
+        activeEl.className = 'p-2.5 rounded-lg bg-cyan-950/40 border border-cyan-400 cursor-pointer transition flex items-center justify-between';
+      }
+
+      // Fetch files
+      const fileListEl = document.getElementById('wsFileList');
+      fileListEl.innerHTML = '<div class="text-[10px] text-slate-500 py-2">Loading file tree...</div>';
+
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}`);
+        const data = await res.json();
+        const files = data.files || [];
+        document.getElementById('wsFileCountBadge').innerText = `${files.length} files`;
+
+        fileListEl.innerHTML = files.map(f => `
+          <div onclick="openWorkspaceFile('${escapeHtml(projectName)}', '${escapeHtml(f)}')"
+            class="px-2 py-1 rounded bg-black/40 hover:bg-cyan-950/60 border border-transparent hover:border-cyan-500/30 cursor-pointer truncate flex items-center gap-1.5 transition">
+            <i data-lucide="file" class="w-3 h-3 text-cyan-400/70"></i>
+            <span class="truncate">${escapeHtml(f)}</span>
+          </div>
+        `).join('');
+
+        appendWsChatMessage('assistant', `Target workspace set to **${projectName}** (${files.length} files). I am ready to inspect, refactor, or write code.`);
+        lucide.createIcons();
+      } catch (err) {
+        fileListEl.innerHTML = '<div class="text-[10px] text-red-400">Failed to load files</div>';
+      }
+    }
+
+    async function openWorkspaceFile(projectName, filePath) {
+      wsState.selectedFile = { projectName, filePath };
+      document.getElementById('wsEditorFileName').innerText = `${projectName} / ${filePath}`;
+      const editor = document.getElementById('wsCodeEditor');
+      editor.value = '// Loading file content...';
+
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}/file?path=${encodeURIComponent(filePath)}`);
+        const data = await res.json();
+        editor.value = data.content || '// (File is empty or binary)';
+      } catch (err) {
+        editor.value = '// Failed to read file: ' + err.message;
+      }
+    }
+
+    async function saveActiveWorkspaceFile() {
+      if (!wsState.selectedFile) {
+        alert('Please open a file first.');
+        return;
+      }
+
+      const content = document.getElementById('wsCodeEditor').value;
+      const { projectName, filePath } = wsState.selectedFile;
+      const saveBtn = document.getElementById('wsSaveFileBtn');
+      saveBtn.innerText = 'Saving...';
+
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}/file`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath, content })
+        });
+        const data = await res.json();
+        if (data.success) {
+          saveBtn.innerText = 'Saved ✓';
+          setTimeout(() => { saveBtn.innerText = 'Save'; }, 1500);
+          appendWsChatMessage('assistant', `File **${filePath}** successfully committed to **${projectName}**.`);
+        } else {
+          alert('Save error: ' + data.error);
+          saveBtn.innerText = 'Save';
+        }
+      } catch (err) {
+        alert('Failed to save: ' + err.message);
+        saveBtn.innerText = 'Save';
+      }
+    }
+
+    async function loadAgentSkills() {
+      try {
+        const res = await fetch('/api/skills');
+        const data = await res.json();
+        const skills = data.skills || [];
+        wsState.skills = skills;
+
+        // Populate drawer skills
+        const drawerBox = document.getElementById('drawerSkillsContainer');
+        if (drawerBox) {
+          drawerBox.innerHTML = skills.map(s => `
+            <div class="p-3 rounded-lg bg-black/60 border border-cyan-500/30 hover:border-cyan-400 transition">
+              <div class="flex items-center justify-between mb-1">
+                <span class="font-bold text-cyan-300 text-xs">${s.name}</span>
+                <span class="text-[9px] px-2 py-0.2 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 uppercase font-bold">${s.category}</span>
+              </div>
+              <p class="text-[10px] text-slate-400 mb-1.5">${s.description}</p>
+              <div class="flex flex-wrap gap-1">
+                ${(s.capabilities || []).map(c => `<span class="text-[8px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-800">${c}</span>`).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+
+        // Populate Workspace skills grid
+        const wsGrid = document.getElementById('wsSkillsGrid');
+        if (wsGrid) {
+          wsGrid.innerHTML = skills.map(s => `
+            <div onclick="selectWsSkill('${s.id}')"
+              class="p-2 rounded bg-black/50 border border-slate-800 hover:border-cyan-400/50 transition cursor-pointer flex items-center justify-between">
+              <div>
+                <div class="font-bold text-cyan-200 text-[11px]">${s.name}</div>
+                <div class="text-[9px] text-slate-400 truncate max-w-[280px]">${s.description}</div>
+              </div>
+              <span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 uppercase">${s.category}</span>
+            </div>
+          `).join('');
+        }
+      } catch (e) {
+        console.warn('Failed to load skills:', e);
+      }
+    }
+
+    function selectWsSkill(skillId) {
+      const sel = document.getElementById('wsActiveSkillSelect');
+      if (sel) {
+        sel.value = skillId;
+        handleWsSkillChange();
+        appendWsChatMessage('assistant', `Specialized agent capability switched to **${sel.options[sel.selectedIndex].text}**.`);
+      }
+    }
+
+    function injectWsPrompt(text) {
+      const inEl = document.getElementById('wsPromptInput');
+      if (inEl) {
+        inEl.value = text;
+        inEl.focus();
+      }
+    }
+
+    function handleWsInputKeyDown(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendWsMessage();
+      }
+    }
+
+    async function sendWsMessage() {
+      const inEl = document.getElementById('wsPromptInput');
+      const text = inEl.value.trim();
+      if (!text) return;
+      inEl.value = '';
+
+      appendWsChatMessage('user', text);
+      wsState.chatHistory.push({ role: 'user', content: text });
+
+      const payload = {
+        messages: wsState.chatHistory,
+        provider: wsState.engine,
+        model: wsState.model,
+        persona: activePersona,
+        activeSkillId: wsState.activeSkill,
+        activeProjectContext: wsState.selectedProject ? { projectName: wsState.selectedProject } : null
+      };
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        const reply = data.message ? data.message.content : 'Execution acknowledged.';
+        appendWsChatMessage('assistant', reply);
+        wsState.chatHistory.push({ role: 'assistant', content: reply });
+        speakResponse(reply);
+      } catch (err) {
+        appendWsChatMessage('assistant', `Execution error: ${err.message}`);
+      }
+    }
+
+    function appendWsChatMessage(role, text) {
+      const stream = document.getElementById('wsChatStream');
+      if (!stream) return;
+      const div = document.createElement('div');
+      div.className = 'p-3 rounded-lg border text-xs';
+
+      if (role === 'user') {
+        div.className += ' bg-cyan-900/20 border-cyan-500/40 text-cyan-100 ml-4';
+        div.innerHTML = `<div class="font-bold text-cyan-400 mb-1">YOU</div><div>${escapeHtml(text)}</div>`;
+      } else {
+        const isUltron = activePersona === 'ultron';
+        div.className += isUltron ? ' bg-red-950/40 border-red-500/40 text-red-200 mr-2' : ' bg-cyan-950/40 border-cyan-400/40 text-cyan-200 mr-2';
+        div.innerHTML = `<div class="font-bold ${isUltron ? 'text-red-400' : 'text-cyan-300'} mb-1 flex items-center justify-between">
+          <span>${PERSONAS[activePersona].title} (${wsState.engine} // ${wsState.model})</span>
+        </div><div class="whitespace-pre-wrap">${escapeHtml(text)}</div>`;
+      }
+
+      stream.appendChild(div);
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    // Startup & Immediate Initialization
+    function bootstrap() {
+      initVisualizer();
+      connectNativeVoiceSocket();
+      autoStartSpeechEngine();
+      loadProjectsList();
+      loadEmailsList();
+
+      fetch('/api/status')
+        .then(r => r.json())
+        .then(data => {
+          if (data) {
+            appState.config = data.config;
+            appState.jan = data.jan;
+            appState.ollama = data.ollama;
+            if (data.config) {
+              appState.activeProvider = data.config.activeProvider;
+              appState.activeModel = data.config.activeModel;
+              appState.jarvisProvider = data.config.jarvisProvider || null;
+              appState.jarvisModel = data.config.jarvisModel || null;
+              appState.ultronProvider = data.config.ultronProvider || null;
+              appState.ultronModel = data.config.ultronModel || null;
+
+              // Update HUD to reflect current persona's engine
+              updateHudForPersona(activePersona);
+
+              if (data.config.emailAccount && data.config.emailAccount.user) {
+                updateEmailAccountUI(data.config.emailAccount.user, !!data.config.emailAccount.connected);
+                const userIn = document.getElementById('emailUserAddress');
+                if (userIn) userIn.value = data.config.emailAccount.user;
+                const provSel = document.getElementById('emailProviderSelect');
+                if (provSel && data.config.emailAccount.provider) provSel.value = data.config.emailAccount.provider;
+              }
+            }
+          }
+        })
+        .catch(e => console.warn(e));
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootstrap);
+    } else {
+      bootstrap();
+    }
+  </script>
+</body>
+</html>

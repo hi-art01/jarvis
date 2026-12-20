@@ -1,0 +1,8 @@
+node_modules/
+jarvis_config.json
+jarvis_emails.json
+.env
+.env.*
+!.env.example
+npm-debug.log*
+.DS_Store
