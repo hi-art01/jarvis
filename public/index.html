@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>J.A.R.V.I.S. // Quantum Autonomous Interface</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/lucide.js"></script>
+  <script src="/vendor/markdown.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
@@ -21,7 +21,7 @@
       background-color: #050811;
       color: #f1f5f9;
       overflow: hidden;
-      user-select: none;
+      user-select: text;
     }
 
     .font-hud { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; letter-spacing: -0.02em; }
@@ -65,6 +65,52 @@
       transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
+    #hudDeck { width: min(520px, 100vw); }
+    #chatStream { overscroll-behavior: contain; }
+    .chat-message { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+    .message-content { overflow-wrap: anywhere; }
+    .message-content > * + * { margin-top: .65rem; }
+    .message-content h1, .message-content h2, .message-content h3 { font-size: 1.04em; font-weight: 700; color: #f1f5f9; }
+    .message-content ul, .message-content ol { padding-left: 1.4em; list-style: disc; }
+    .message-content ol { list-style: decimal; }
+    .message-content a { color: #67e8f9; text-decoration: underline; text-underline-offset: 3px; }
+    .message-content code { font-family: 'JetBrains Mono', monospace; font-size: .88em; background: #020617; color: #a5f3fc; padding: .12em .3em; border-radius: 4px; }
+    .message-content pre { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 12px; overflow: auto; }
+    .message-content pre code { background: transparent; padding: 0; white-space: pre; }
+    .message-content table { display: block; overflow-x: auto; border-collapse: collapse; }
+    .message-content td, .message-content th { padding: 6px 8px; border: 1px solid #334155; text-align: left; }
+    .message-content blockquote { margin-left: .6em; color: #cbd5e1; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2px solid var(--persona-glow); outline-offset: 3px;
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #bottomQuickInput, #drawerPromptInput, #priceSearchInput { min-width: 0; }
+    #hudDeck.translate-x-full { visibility: hidden; }
+    #hudDeck:not(.translate-x-full) { visibility: visible; }
+    #reminderToast { position: fixed; z-index: 80; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); }
+    @media (max-width: 740px) {
+      header { flex-wrap: wrap; gap: 14px; padding: 16px !important; }
+      header > div:last-child { flex-wrap: wrap; gap: 6px; }
+      #personaSubBadge { display: none; }
+      #hudDeck { padding: 16px; }
+      footer { margin-bottom: 12px !important; }
+    }
+    @media (max-width: 960px) {
+      #agentWorkspaceModal { overflow: auto; align-items: flex-start; padding: 8px; }
+      #agentWorkspaceModal > div { min-height: calc(100dvh - 16px); min-width: 0; height: auto; overflow: visible; }
+      #workspaceHeader { flex-wrap: wrap; gap: 12px; padding: 14px; }
+      #wsEngineControls { flex-wrap: wrap; gap: 8px; width: 100%; }
+      #workspaceBody { display: flex; flex-direction: column; overflow: visible; }
+      #workspaceBody > div { min-width: 0; border-top: 1px solid rgba(56,189,248,.15); border-left: 0; }
+      #workspaceBody > div:nth-child(1) { height: 340px; }
+      #workspaceBody > div:nth-child(2) { height: 480px; }
+      #workspaceBody > div:nth-child(3) { height: 520px; }
+      #wsActiveSkillSelect { max-width: 190px; }
+      #wsPromptInput { min-width: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
     ::-webkit-scrollbar { width: 5px; }
     ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); }
@@ -90,9 +136,9 @@
         </div>
         <p class="text-[12px] text-slate-400 font-sans flex items-center gap-2 mt-0.5">
           <span id="statusIndicatorDot" class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="engineStatusTag" class="text-slate-300 font-medium">Ready</span>
+          <span id="engineStatusTag" class="text-slate-300 font-medium">Connecting</span>
           <span class="text-slate-600">•</span>
-          <span id="micPermissionStatus" class="text-slate-400">Voice Active</span>
+          <span id="micPermissionStatus" class="text-slate-400">Checking microphone</span>
         </p>
       </div>
     </div>
@@ -117,8 +163,9 @@
         <span>Activity Deck</span>
       </button>
 
+      <button id="voiceOutputBtn" onclick="toggleVoiceOutput()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300" title="Mute voice output" aria-label="Mute voice output" aria-pressed="false"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
       <!-- Settings Modal Toggle -->
-      <button onclick="openSettingsModal()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-400 hover:text-white transition shadow-sm" title="Settings">
+      <button onclick="openSettingsModal()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-400 hover:text-white transition shadow-sm" title="Settings" aria-label="Settings">
         <i data-lucide="settings" class="w-4 h-4"></i>
       </button>
     </div>
@@ -134,7 +181,7 @@
     <!-- Minimal Human-Centric Mic Pill Button -->
     <button onclick="handleMicClick()" id="micPillBtn" class="pointer-events-auto mt-4 px-5 py-2.5 rounded-full glass-card hover:bg-white/10 text-xs font-medium text-slate-200 flex items-center gap-2.5 transition-all hover:scale-105 active:scale-95 group shadow-lg">
       <span id="micPillDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 group-hover:scale-110 transition-transform"></span>
-      <span id="micPillText">Listening • Say "Jarvis" or "Ultron"</span>
+      <span id="micPillText">Enable microphone</span>
     </button>
 
     <!-- Real-time transcript feedback -->
@@ -142,7 +189,7 @@
   </div>
 
   <!-- BOTTOM NATURAL INPUT BAR & CLEAN CHIPS -->
-  <footer class="w-full max-w-2xl mx-auto z-30 mb-6 px-4 pointer-events-auto flex flex-col gap-2.5">
+  <footer class="w-full max-w-4xl mx-auto z-30 mb-6 px-4 pointer-events-auto flex flex-col gap-2.5">
     <!-- Clean Rounded Quick Chips -->
     <div class="flex items-center justify-center gap-1.5 text-xs font-medium flex-wrap">
       <button onclick="triggerQuickAction('price')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
@@ -169,13 +216,21 @@
         <i data-lucide="cpu" class="w-3 h-3 text-sky-400"></i>
         <span>System</span>
       </button>
+      <button onclick="triggerQuickAction('github')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="git-branch" class="w-3 h-3 text-sky-400"></i>
+        <span>GitHub</span>
+      </button>
+      <button onclick="dispatchCommand('Show reminders')" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition flex items-center gap-1.5 shadow-sm">
+        <i data-lucide="bell" class="w-3 h-3 text-sky-400"></i>
+        <span>Reminders</span>
+      </button>
     </div>
 
     <!-- Elegant Human Input Box -->
     <div class="flex items-center gap-2 glass-card rounded-2xl p-2 shadow-2xl border-white/10">
-      <input id="bottomQuickInput" type="text" placeholder="Ask Jarvis anything, write code, check prices, or play music..." onkeydown="handleBottomInputKeyDown(event)"
+      <input id="bottomQuickInput" aria-label="Ask the assistant" type="text" placeholder="Ask Jarvis anything, write code, check prices, or play music..." onkeydown="handleBottomInputKeyDown(event)"
         class="flex-1 bg-transparent px-3 py-2 text-sm text-slate-100 placeholder-slate-400 focus:outline-none font-sans" />
-      <button onclick="sendBottomInput()" class="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold rounded-xl text-xs transition shadow-[0_0_20px_rgba(56,189,248,0.3)]">
+      <button id="bottomSendBtn" onclick="sendBottomInput()" class="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold rounded-xl text-xs transition shadow-[0_0_20px_rgba(56,189,248,0.3)]">
         Ask
       </button>
     </div>
@@ -188,7 +243,7 @@
         <i data-lucide="layout-grid" class="w-5 h-5 text-cyan-400"></i>
         <h2 class="text-sm font-hud font-bold text-cyan-300 tracking-wider">AUTONOMOUS AGENT DECK</h2>
       </div>
-      <button onclick="toggleHudDeck()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+      <button onclick="toggleHudDeck()" aria-label="Close activity deck" class="text-slate-400 hover:text-white p-1 rounded-lg">
         <i data-lucide="chevron-right" class="w-5 h-5"></i>
       </button>
     </div>
@@ -205,7 +260,7 @@
         PROJECTS
       </button>
       <button onclick="switchDeckTab('emails')" id="deckTab-emails" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
-        INBOX (3)
+        INBOX
       </button>
       <button onclick="switchDeckTab('prices')" id="deckTab-prices" class="py-2 px-1 rounded-lg bg-black/40 border border-slate-700 text-slate-400 text-center hover:text-cyan-300">
         PRICES
@@ -226,30 +281,36 @@
 
     <!-- TAB 1: Chat Stream & Tool Execution -->
     <div id="deckContent-chat" class="flex-1 flex flex-col overflow-hidden">
-      <div id="chatStream" class="flex-1 overflow-y-auto space-y-3 pr-1 text-xs font-mono mb-3">
-        <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/20 text-cyan-200">
-          <div class="font-bold text-cyan-400 mb-1 flex items-center justify-between">
-            <span id="initialGreetingName">J.A.R.V.I.S.</span>
-            <span class="text-[9px] text-emerald-400">ONLINE</span>
-          </div>
-          Systems synchronized. Hardware microphone is listening 24/7. Say <strong>"Jarvis"</strong> or <strong>"Ultron"</strong>, or ask me to compare product prices, inspect your personal coding projects, or check your emails.
+      <div id="chatStream" role="log" aria-label="Conversation" aria-live="polite" class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1 mb-3">
+        <div id="chatWelcome" class="p-4 rounded-xl border border-slate-700/70 text-slate-300 bg-black/25">
+          <div class="text-base font-semibold text-white mb-2">What can I help with?</div>
+          <p class="text-sm leading-relaxed">Ask a question, search the web, open a project, or set a reminder. Try “Remember that I prefer concise replies.”</p>
+          <p class="text-xs text-slate-400 mt-2">Conversation history is saved in this browser.</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-2 text-xs">
+        <span id="chatStatus" role="status" class="text-slate-400">Ready</span>
+        <div class="flex gap-3">
+          <button onclick="dispatchCommand('Show memories')" class="text-cyan-300 hover:underline">Memory</button>
+          <button onclick="dispatchCommand('Show reminders')" class="text-cyan-300 hover:underline">Reminders</button>
+          <button id="newChatBtn" onclick="clearConversation()" class="text-cyan-300 hover:underline">New conversation</button>
         </div>
       </div>
 
       <!-- Tool Execution Live Card -->
-      <div id="toolExecutionCard" class="hidden mb-3 p-3 rounded-lg bg-cyan-950/70 border border-cyan-400/50 text-xs font-mono">
+      <div id="toolExecutionCard" class="hidden mb-3 p-3 rounded-lg bg-cyan-950/30 border border-cyan-500/30 text-xs">
         <div class="flex items-center gap-2 text-cyan-300 font-bold mb-1">
-          <i data-lucide="cog" class="w-3.5 h-3.5 animate-spin"></i>
+          <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
           <span id="toolExecutionName">Executing Agent Tool...</span>
         </div>
-        <pre id="toolExecutionOutput" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-wrap font-mono"></pre>
+        <div id="toolExecutionOutput" class="text-xs text-slate-300 max-h-36 overflow-y-auto space-y-2 break-words"></div>
       </div>
 
       <!-- Drawer Input -->
       <div class="flex items-center gap-2 border-t border-cyan-500/20 pt-3">
-        <input id="drawerPromptInput" type="text" placeholder="Type instruction..." onkeydown="handleDrawerKeyDown(event)"
+        <input id="drawerPromptInput" aria-label="Message" type="text" placeholder="Type instruction..." onkeydown="handleDrawerKeyDown(event)"
           class="flex-1 bg-black/60 border border-cyan-500/30 rounded-xl px-4 py-2.5 text-xs text-cyan-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono" />
-        <button onclick="sendChatMessageFromDrawer()" class="px-4 py-2.5 bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-400/50 rounded-xl text-xs font-semibold transition">
+        <button id="drawerSendBtn" onclick="sendChatMessageFromDrawer()" class="px-4 py-2.5 bg-cyan-500/20 hover:bg-cyan-500/40 text-cyan-300 border border-cyan-400/50 rounded-xl text-xs font-semibold transition">
           SEND
         </button>
       </div>
@@ -307,7 +368,7 @@
       <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30">
         <label class="block text-slate-300 text-[11px] mb-1">Search & Compare Live Prices:</label>
         <div class="flex gap-2">
-          <input id="priceSearchInput" type="text" placeholder="e.g. RTX 4070, AirPods Pro, iPad..." class="flex-1 bg-black/60 border border-cyan-500/40 rounded px-3 py-1.5 text-cyan-200" />
+          <input id="priceSearchInput" aria-label="Product name" onkeydown="if(event.key==='Enter') runPriceSearchManual()" type="text" placeholder="e.g. RTX 4070, AirPods Pro, iPad..." class="flex-1 bg-black/60 border border-cyan-500/40 rounded px-3 py-1.5 text-cyan-200" />
           <button onclick="runPriceSearchManual()" class="px-3 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded">Compare</button>
         </div>
       </div>
@@ -317,6 +378,15 @@
     </div>
   </aside>
 
+  <div id="reminderToast" class="hidden p-4 rounded-xl bg-slate-950 border border-cyan-500/50 shadow-2xl" role="status">
+    <div class="flex items-center justify-between gap-3 mb-2">
+      <div class="flex items-center gap-2 text-sm font-semibold text-cyan-200"><i data-lucide="bell" class="w-4 h-4"></i> Reminder due</div>
+      <button aria-label="Dismiss reminder notification" onclick="document.getElementById('reminderToast').classList.add('hidden')" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <p id="reminderToastText" class="text-sm text-slate-100 break-words mb-3"></p>
+    <button onclick="openReminderList()" class="text-xs text-cyan-300 hover:underline">View reminders</button>
+  </div>
+
   <!-- ============================================================ -->
   <!-- FULL AGENT WORKSPACE MODAL (DEV & PROJECT MISSION CONTROL)  -->
   <!-- ============================================================ -->
@@ -324,22 +394,22 @@
     <div class="w-full h-full max-w-7xl hud-panel rounded-2xl border border-cyan-400 shadow-[0_0_70px_rgba(0,240,255,0.4)] flex flex-col overflow-hidden">
 
       <!-- Top Workspace Bar -->
-      <div class="flex items-center justify-between border-b border-cyan-500/30 px-6 py-3.5 bg-black/80 backdrop-blur-md">
+      <div id="workspaceHeader" class="flex items-center justify-between border-b border-cyan-500/30 px-6 py-3.5 bg-black/80 backdrop-blur-md">
         <div class="flex items-center gap-3">
           <div class="w-8 h-8 rounded-lg bg-cyan-950 border border-cyan-400 flex items-center justify-center text-cyan-300">
             <i data-lucide="terminal-square" class="w-5 h-5"></i>
           </div>
           <div>
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-bold font-hud text-cyan-200 tracking-wider">AUTONOMOUS CODING WORKSPACE & AGENT MISSION CONTROL</h2>
-              <span class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-600 font-mono font-bold">AGENTIC MODE</span>
+              <h2 class="text-sm font-semibold text-slate-100">Project workspace</h2>
             </div>
-            <p class="text-[10px] text-slate-400 font-mono">Integrated Project Browser, Multi-Model Swarm Engine & Dynamic Skill Invocation</p>
+            <p class="text-xs text-slate-400">Browse files, request code changes, and save edits.</p>
+            <p id="wsProviderNotice" class="text-xs text-slate-400 mt-1">Local inference</p>
           </div>
         </div>
 
         <!-- Middle Engine / Model Selector -->
-        <div class="flex items-center gap-3 font-mono text-xs">
+        <div id="wsEngineControls" class="flex items-center gap-3 font-mono text-xs">
           <div class="flex items-center gap-1.5 bg-black/70 px-3 py-1.5 rounded-lg border border-cyan-500/30">
             <span class="text-[10px] text-slate-400">ENGINE:</span>
             <select id="wsEngineSelect" onchange="handleWsEngineChange()" class="bg-transparent text-cyan-300 font-bold focus:outline-none text-xs">
@@ -358,14 +428,14 @@
             </select>
           </div>
 
-          <button onclick="toggleAgentWorkspace()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition ml-2">
+          <button onclick="toggleAgentWorkspace()" aria-label="Close workspace" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition ml-2">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
       </div>
 
       <!-- Main Tri-Pane Workspace Body -->
-      <div class="flex-1 grid grid-cols-12 gap-0 overflow-hidden divide-x divide-cyan-500/20">
+      <div id="workspaceBody" class="flex-1 grid grid-cols-12 gap-0 overflow-hidden divide-x divide-cyan-500/20">
 
         <!-- PANE 1: Project & File Explorer (Col 3) -->
         <div class="col-span-3 flex flex-col bg-black/40 overflow-hidden">
@@ -373,7 +443,7 @@
           <div class="p-3 border-b border-cyan-500/20 flex items-center justify-between">
             <div class="flex items-center gap-2 text-xs font-mono font-bold text-cyan-300">
               <i data-lucide="folder-git-2" class="w-4 h-4 text-cyan-400"></i>
-              <span>REPOSITORIES (17)</span>
+              <span id="wsRepoCount">PROJECTS</span>
             </div>
             <button onclick="loadWorkspaceProjects()" class="text-cyan-400 hover:text-cyan-200 text-[10px] font-mono flex items-center gap-1">
               <i data-lucide="refresh-cw" class="w-3 h-3"></i>
@@ -422,7 +492,7 @@
                 <span>AGENTIC MISSION CONTROL ONLINE</span>
                 <span class="text-[9px] text-emerald-400">READY</span>
               </div>
-              Select a project from the left pane to give the agent direct codebase awareness. You can instruct the agent to inspect files, refactor algorithms, debug runtime errors, or create new source files.
+              Select a project to give the assistant access to its files. Ask it to explain code, find bugs, or propose edits that you can review and save.
             </div>
           </div>
 
@@ -442,7 +512,7 @@
             </div>
 
             <div class="flex items-center gap-2">
-              <textarea id="wsPromptInput" rows="2" placeholder="Instruct agent to write, refactor, or debug code in this project..." onkeydown="handleWsInputKeyDown(event)"
+              <textarea id="wsPromptInput" aria-label="Workspace message" rows="2" placeholder="Instruct agent to write, refactor, or debug code in this project..." onkeydown="handleWsInputKeyDown(event)"
                 class="flex-1 bg-black/80 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono resize-none"></textarea>
               <button onclick="sendWsMessage()" class="px-4 py-3 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-xl text-xs font-mono transition flex items-center gap-1 shadow-[0_0_15px_rgba(0,240,255,0.4)]">
                 <span>EXECUTE</span>
@@ -461,7 +531,7 @@
               <span id="wsEditorFileName" class="font-bold text-slate-300 truncate max-w-[180px]">No file open</span>
             </div>
             <div class="flex items-center gap-2">
-              <button onclick="saveActiveWorkspaceFile()" id="wsSaveFileBtn" class="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-600 hover:bg-emerald-900 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1">
+              <button onclick="saveActiveWorkspaceFile()" id="wsSaveFileBtn" disabled class="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-600 hover:bg-emerald-900 text-emerald-300 text-[10px] font-mono font-bold flex items-center gap-1">
                 <i data-lucide="save" class="w-3 h-3"></i>
                 <span>Save</span>
               </button>
@@ -470,7 +540,7 @@
 
           <!-- Code View / Editor -->
           <div class="flex-1 flex flex-col overflow-hidden relative">
-            <textarea id="wsCodeEditor" placeholder="// Select a file from the repository explorer to view or edit its contents...&#10;// The agent can also generate code snippets here."
+            <textarea id="wsCodeEditor" readonly placeholder="// Select a file from the repository explorer to view or edit its contents...&#10;// The agent can also generate code snippets here."
               class="w-full h-full bg-[#030712] text-cyan-100 font-mono text-xs p-3 focus:outline-none resize-none border-none leading-relaxed"></textarea>
           </div>
 
@@ -602,7 +672,7 @@
           </button>
           <button onclick="selectProviderTab('codex')" id="tab-codex" class="p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400">
             <div>CODEX</div>
-            <div id="codexAuthTag" class="text-[9px] text-cyan-400">DETECTED</div>
+            <div id="codexAuthTag" class="text-[9px] text-cyan-400">OPENAI</div>
           </button>
         </div>
 
@@ -615,11 +685,15 @@
           <div class="flex items-center justify-between text-cyan-300 font-bold border-b border-cyan-500/20 pb-2">
             <div class="flex items-center gap-2">
               <i data-lucide="key" class="w-4 h-4 text-cyan-400"></i>
-              <span>CLOUD API KEYS (GROQ & GEMINI)</span>
+              <span>CLOUD API KEYS</span>
             </div>
             <span class="text-[10px] text-slate-400 font-normal">Stored locally in config</span>
           </div>
 
+          <div>
+            <label for="globalOpenaiKeyInput" class="block text-slate-200 mb-1">OpenAI API key <span id="openaiKeyStatusPill" class="text-[10px] text-slate-400">NOT SET</span></label>
+            <input type="password" id="globalOpenaiKeyInput" placeholder="sk-..." class="w-full bg-black/70 border border-cyan-500/40 rounded-lg px-3 py-2 text-cyan-100 placeholder-slate-400" />
+          </div>
           <!-- Groq API Key Field -->
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -661,6 +735,14 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-sm">
+          <h3 class="font-semibold text-cyan-200">Personal assistant</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">Saved preferences and reminders are stored on this computer. Local models can use them to personalize replies.</p>
+          <label class="flex items-start gap-2 text-xs text-slate-200"><input type="checkbox" id="personalContextInCloud" class="mt-0.5 accent-cyan-400"> Include saved preferences and reminders with cloud models</label>
+          <button id="notificationPermissionBtn" onclick="enableReminderNotifications()" class="px-3 py-2 rounded-lg border border-cyan-500/40 text-cyan-200 text-xs hover:bg-cyan-950">Enable desktop notifications</button>
+          <p id="notificationPermissionStatus" class="text-xs text-slate-400" role="status">Reminders appear in Jarvis while it is open.</p>
         </div>
 
         <!-- Real Email Account Integration Section -->
@@ -743,7 +825,7 @@
 
   <!-- JAVASCRIPT APPLICATION LOGIC -->
   <script>
-    lucide.createIcons();
+    window.lucide?.createIcons();
 
     const PERSONAS = {
       jarvis: {
@@ -780,6 +862,8 @@
       ultronModel: null,
       selectedTab: 'ollama',
       isSpeaking: false,
+      busy: false,
+      voiceEnabled: localStorage.getItem('jarvis.voice') !== 'off',
       micActive: false,
       chatHistory: [],
       projects: [],
@@ -796,6 +880,8 @@
 
     function initVisualizer() {
       const container = document.getElementById('canvas-container');
+      if (!window.THREE) return;
+      clock = performance.now();
       const width = window.innerWidth;
       const height = window.innerHeight;
 
@@ -888,10 +974,10 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
 
-    let clock = new THREE.Clock();
+    let clock;
     function animateVisualizer() {
       requestAnimationFrame(animateVisualizer);
-      const elapsed = clock.getElapsedTime();
+      const elapsed = (performance.now() - clock) / 1000;
 
       // Stable, dignified scale pulse (crisp and non-liquid)
       audioReactiveScale = THREE.MathUtils.lerp(audioReactiveScale, targetAudioScale, 0.12);
@@ -967,9 +1053,8 @@
       const prov = persona === 'ultron'
         ? (appState.ultronProvider || appState.activeProvider)
         : (appState.jarvisProvider || appState.activeProvider);
-      const mdl = persona === 'ultron'
-        ? (appState.ultronModel || appState.activeModel)
-        : (appState.jarvisModel || appState.activeModel);
+      const override = persona === 'ultron' ? appState.ultronModel : appState.jarvisModel;
+      const mdl = override || (prov === appState.activeProvider ? appState.activeModel : getModelsForProvider(prov)[0]);
       return { provider: prov, model: mdl };
     }
 
@@ -978,7 +1063,10 @@
       const tag = document.getElementById('topRightModelTag');
       if (tag) tag.innerText = model;
       const engineTag = document.getElementById('engineStatusTag');
-      if (engineTag) engineTag.innerText = `${provider} • ${model}`;
+      if (engineTag) engineTag.innerText = provider + ' · ' + model;
+      const dot = document.getElementById('statusIndicatorDot');
+      const online = provider === 'ollama' || provider === 'jan' ? appState[provider]?.online : null;
+      if (dot) dot.className = 'inline-block w-2 h-2 rounded-full ' + (online === true ? 'bg-emerald-400' : online === false ? 'bg-amber-400' : 'bg-slate-400');
       const drawerText = document.getElementById('drawerEngineText');
       if (drawerText) drawerText.innerText = `${provider.toUpperCase()} (${model})`;
     }
@@ -995,6 +1083,7 @@
     let synth = window.speechSynthesis;
     let isRestarting = false;
     let micStream = null;
+    let browserMicEnabled = false;
 
     // Wake-state machine variables (fixes cutting off user mid-sentence)
     let isAwakeListening = false;
@@ -1023,17 +1112,21 @@
 
     async function handleMicClick() {
       console.log('[MIC] User clicked mic pill button.');
+      if (browserMicEnabled) { browserMicEnabled = false; recognition?.stop(); micStream?.getTracks().forEach(track => track.stop()); micStream = null; updateMicStatus('Browser microphone off'); updatePillUI('Enable microphone', false); return; }
+      browserMicEnabled = true;
       const granted = await ensureMicrophonePermission();
       if (granted) {
         autoStartSpeechEngine();
         updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
         speakResponse('Microphone active. I am listening, sir.');
       } else {
+        browserMicEnabled = false;
         updatePillUI('CLICK TO GRANT MIC PERMISSION', false);
       }
     }
 
     async function autoStartSpeechEngine() {
+      if (!browserMicEnabled) return;
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRecognition) {
         document.getElementById('micPillText').innerText = 'SPEECH API NOT SUPPORTED';
@@ -1042,6 +1135,7 @@
 
       const hasMic = await ensureMicrophonePermission();
 
+      if (!hasMic) return;
       if (!recognition) {
         recognition = new SpeechRecognition();
         recognition.continuous = true;
@@ -1054,7 +1148,7 @@
         };
 
         recognition.onresult = (event) => {
-          if (appState.isSpeaking) return;
+          if (appState.isSpeaking || appState.busy) return;
 
           let interim = '';
           let final = '';
@@ -1094,8 +1188,8 @@
           }
 
           // Case 2: Wake Word Detection
-          const isJarvis = heardAll.includes('jarvis') || heardAll.includes('service') || heardAll.includes('travis');
-          const isUltron = heardAll.includes('ultron') || heardAll.includes('ultra');
+          const isJarvis = /\bjarvis\b/.test(heardAll);
+          const isUltron = /\bultron\b/.test(heardAll);
 
           if (isJarvis || isUltron) {
             const targetPersona = isUltron ? 'ultron' : 'jarvis';
@@ -1135,19 +1229,19 @@
         recognition.onerror = (e) => {
           console.warn('[RECOGNITION ERROR]:', e.error);
           if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-            updateMicStatus('MIC PERMISSION BLOCKED IN BROWSER');
+            browserMicEnabled = false;
+            updateMicStatus('Microphone permission blocked');
             updatePillUI('MIC BLOCKED // CLICK TO UNBLOCK', false);
           }
         };
 
         recognition.onend = () => {
           appState.micActive = false;
-          if (!appState.isSpeaking && !isRestarting) {
+          if (browserMicEnabled && !isRestarting) {
             isRestarting = true;
             setTimeout(() => {
               try {
-                recognition.start();
-                appState.micActive = true;
+                if (browserMicEnabled) recognition.start();
               } catch (err) {}
               isRestarting = false;
             }, 300);
@@ -1161,19 +1255,7 @@
       } catch (e) {}
     }
 
-    // Auto-trigger and guarantee microphone start on page load & interactions
-    ['click', 'pointerdown', 'keydown'].forEach(evt => {
-      window.addEventListener(evt, () => {
-        ensureMicrophonePermission().then(() => autoStartSpeechEngine());
-      });
-    });
-
-    // Also try immediately upon loading
-    window.addEventListener('load', () => {
-      navigator.mediaDevices?.getUserMedia({ audio: true }).then(() => {
-        autoStartSpeechEngine();
-      }).catch(() => {});
-    });
+    // Browser recognition begins from an explicit microphone interaction or native wake word.
 
     function updatePillUI(text, activePulse) {
       document.getElementById('micPillText').innerText = text;
@@ -1191,6 +1273,9 @@
     // HIGH-DEFINITION NEURAL VOICE AUDIO ENGINE
     // -------------------------------------------------------------
     let currentAudio = null;
+    let speechGeneration = 0;
+    let speechAbort = null;
+    let audioUrl = null;
     let subtitleTrackingInterval = null;
 
     function renderDynamicSubtitles(fullText, wordsSpokenCount, totalWords) {
@@ -1212,19 +1297,40 @@
       }
     }
 
+    function stopVoice() {
+      speechGeneration++;
+      speechAbort?.abort();
+      if (subtitleTrackingInterval) clearInterval(subtitleTrackingInterval);
+      subtitleTrackingInterval = null;
+      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+      if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+      synth?.cancel();
+      appState.isSpeaking = false;
+      targetAudioScale = 1.0;
+      document.getElementById('speechSubtitles').classList.add('opacity-0');
+    }
+
+    function updateVoiceButton() {
+      const btn = document.getElementById('voiceOutputBtn');
+      btn.title = appState.voiceEnabled ? 'Mute voice output' : 'Enable voice output';
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-pressed', String(!appState.voiceEnabled));
+      btn.innerHTML = '<i data-lucide="' + (appState.voiceEnabled ? 'volume-2' : 'volume-x') + '" class="w-4 h-4"></i>';
+      window.lucide?.createIcons();
+    }
+
+    function toggleVoiceOutput() {
+      appState.voiceEnabled = !appState.voiceEnabled;
+      try { localStorage.setItem('jarvis.voice', appState.voiceEnabled ? 'on' : 'off'); } catch {}
+      if (!appState.voiceEnabled) stopVoice();
+      updateVoiceButton();
+    }
+
     async function speakResponse(text) {
-      if (!text || !text.trim()) return;
-
-      if (subtitleTrackingInterval) {
-        clearInterval(subtitleTrackingInterval);
-        subtitleTrackingInterval = null;
-      }
-
-      if (currentAudio) {
-        currentAudio.pause();
-        currentAudio = null;
-      }
-      if (synth) synth.cancel();
+      if (!appState.voiceEnabled || !text || !text.trim()) return;
+      stopVoice();
+      const generation = speechGeneration;
+      speechAbort = new AbortController();
 
       const cleanVoiceText = text
         .replace(/```[\s\S]*?```/g, 'I have displayed the details on your agent deck.')
@@ -1245,6 +1351,7 @@
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
+          signal: speechAbort.signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text: cleanVoiceText,
@@ -1255,7 +1362,8 @@
         if (!res.ok) throw new Error('TTS synthesis failed');
 
         const blob = await res.blob();
-        const audioUrl = URL.createObjectURL(blob);
+        if (generation !== speechGeneration) return;
+        audioUrl = URL.createObjectURL(blob);
         currentAudio = new Audio(audioUrl);
 
         const words = cleanVoiceText.split(/\s+/).filter(w => w.length > 0);
@@ -1277,29 +1385,31 @@
           if (sub) sub.classList.add('opacity-0');
           updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
           currentAudio = null;
+          if (audioUrl) URL.revokeObjectURL(audioUrl);
+          audioUrl = null;
         };
 
         currentAudio.onerror = (e) => {
           console.warn('[AUDIO TAG ERROR]:', e);
-          fallbackSpeechSynth(cleanVoiceText);
+          if (generation === speechGeneration) fallbackSpeechSynth(cleanVoiceText);
         };
 
         const playPromise = currentAudio.play();
         if (playPromise !== undefined) {
           playPromise.catch(e => {
             console.warn('[AUTOPLAY BLOCKED / ERROR]:', e.message);
-            fallbackSpeechSynth(cleanVoiceText);
+            if (generation === speechGeneration) fallbackSpeechSynth(cleanVoiceText);
           });
         }
 
       } catch (err) {
         console.warn('Neural TTS fallback:', err.message);
-        fallbackSpeechSynth(cleanVoiceText);
+        if (generation === speechGeneration) fallbackSpeechSynth(cleanVoiceText);
       }
     }
 
     function fallbackSpeechSynth(text) {
-      if (!window.speechSynthesis) {
+      if (!appState.voiceEnabled || !window.speechSynthesis) {
         appState.isSpeaking = false;
         targetAudioScale = 1.0;
         return;
@@ -1341,61 +1451,74 @@
     // -------------------------------------------------------------
     // DISPATCH COMMAND & AGENT TOOLS
     // -------------------------------------------------------------
-    async function dispatchCommand(promptText) {
-      if (!promptText) return;
+    function saveConversation() {
+      try { localStorage.setItem('jarvis.conversation', JSON.stringify(appState.chatHistory.slice(-100))); } catch {}
+    }
 
-      appendChatMessage('user', promptText);
-      appState.chatHistory.push({ role: 'user', content: promptText });
+    function restoreConversation() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('jarvis.conversation') || '[]');
+        appState.chatHistory = Array.isArray(saved) ? saved.filter(m => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').slice(-100) : [];
+        appState.chatHistory.forEach(m => appendChatMessage(m.role, m.displayContent || m.content, m.persona));
+      } catch {}
+    }
 
+    function clearConversation() {
+      if (appState.busy) return;
+      appState.chatHistory = [];
+      saveConversation();
+      document.querySelectorAll('#chatStream .chat-message').forEach(el => el.remove());
+      document.getElementById('chatWelcome').hidden = false;
+      document.getElementById('toolExecutionCard').classList.add('hidden');
+      document.getElementById('drawerPromptInput').focus();
+    }
+
+    function setChatBusy(busy, text = 'Ready') {
+      appState.busy = busy;
+      document.getElementById('chatStatus').textContent = text;
+      ['bottomSendBtn', 'drawerSendBtn', 'newChatBtn'].forEach(id => document.getElementById(id).disabled = busy);
+    }
+
+    async function dispatchCommand(promptText, displayText = promptText) {
+      if (!promptText || appState.busy) return;
+      const persona = activePersona;
+      const engine = getPersonaEngine(persona);
+      document.getElementById('hudDeck').classList.remove('translate-x-full');
+      switchDeckTab('chat');
+      document.getElementById('toolExecutionCard').classList.add('hidden');
+      appendChatMessage('user', displayText);
+      const command = promptText.replace(/^(?:hey\s+)?(?:jarvis|ultron)[,:\s]+/i, '');
+      const personalInput = /^(?:remember |forget (?:memory |that )|remind me\b|(?:complete|remove|cancel) reminder )/i.test(command);
+      const userMessage = { role: 'user', content: promptText, displayContent: displayText !== promptText ? displayText : undefined, localOnly: personalInput };
+      appState.chatHistory.push(userMessage);
+      saveConversation();
+      setChatBusy(true, 'Working · ' + engine.model);
       targetAudioScale = 1.35;
-      updatePillUI('AGENT EXECUTING TASK...', true);
 
       try {
-        // Resolve per-persona provider/model (persona-specific > global)
-        const personaProv = activePersona === 'ultron'
-          ? (appState.ultronProvider || appState.activeProvider)
-          : (appState.jarvisProvider || appState.activeProvider);
-        const personaModel = activePersona === 'ultron'
-          ? (appState.ultronModel || appState.activeModel)
-          : (appState.jarvisModel || appState.activeModel);
-
         const response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            messages: appState.chatHistory,
-            provider: personaProv,
-            model: personaModel,
-            persona: activePersona
-          })
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: appState.chatHistory.slice(-24), provider: engine.provider, model: engine.model, persona })
         });
-
         const data = await response.json();
-        const reply = data.message ? data.message.content : 'Understood, sir.';
+        if (!response.ok || !data.message?.content) throw new Error(data.error || 'No response received.');
+        const reply = data.message.content;
 
         if (data.toolExecution) {
           showToolCard(data.toolExecution);
-          if (data.toolExecution.name === 'compare_prices') {
-            renderPriceComparison(data.toolExecution.result);
-          } else if (data.toolExecution.name === 'project_helper') {
-            switchDeckTab('projects');
-            loadProjectsList();
-          } else if (data.toolExecution.name === 'email_assistant') {
-            switchDeckTab('emails');
-            renderEmailsList(data.toolExecution.result);
-          }
+          if (data.toolExecution.name === 'compare_prices') renderPriceComparison(data.toolExecution.result);
+          else if (data.toolExecution.name === 'project_helper') loadProjectsList();
+          else if (data.toolExecution.name === 'email_assistant') renderEmailsList(data.toolExecution.result);
         }
-
-        appendChatMessage('assistant', reply);
-        appState.chatHistory.push({ role: 'assistant', content: reply });
-
-        speakResponse(reply);
-
+        appendChatMessage('assistant', reply, persona);
+        if (data.localOnly) userMessage.localOnly = true;
+        appState.chatHistory.push({ role: 'assistant', content: reply, persona, localOnly: data.localOnly === true });
+        saveConversation();
+        setChatBusy(false, 'Ready');
+        if (appState.voiceEnabled) speakResponse(data.localOnly ? 'Your personal information is updated. Check the activity deck for details.' : reply);
       } catch (err) {
-        console.error('Dispatch error:', err);
-        const errReply = "Telemetry connection interrupted, sir.";
-        appendChatMessage('system', errReply);
-        speakResponse(errReply);
+        appendChatMessage('system', err.message || 'Connection interrupted. Try again.');
+        setChatBusy(false, 'Request failed · try again');
       } finally {
         targetAudioScale = 1.0;
       }
@@ -1405,7 +1528,9 @@
     function triggerQuickAction(type) {
       switch (type) {
         case 'price':
-          dispatchCommand('Compare prices of RTX 4070');
+          document.getElementById('hudDeck').classList.remove('translate-x-full');
+          switchDeckTab('prices');
+          document.getElementById('priceSearchInput').focus();
           break;
         case 'projects':
           dispatchCommand('Check my personal projects');
@@ -1422,6 +1547,12 @@
         case 'system':
           dispatchCommand('Check system diagnostics and hardware specs');
           break;
+        case 'github': {
+          const input = document.getElementById('bottomQuickInput');
+          input.value = 'Search GitHub for ';
+          input.focus();
+          break;
+        }
       }
     }
 
@@ -1446,8 +1577,10 @@
           }
         }
       });
-      lucide.createIcons();
+      window.lucide?.createIcons();
       if (tabKey === 'skills') loadAgentSkills();
+      if (tabKey === 'projects' && !appState.projects.length) loadProjectsList();
+      if (tabKey === 'emails' && !appState.emailLoaded) loadEmailsList();
     }
 
     // Load Projects List
@@ -1460,17 +1593,18 @@
         if (data.projects && data.projects.length > 0) {
           appState.projects = data.projects;
           container.innerHTML = data.projects.map(p => `
-            <div class="p-3 rounded-lg bg-black/50 border border-cyan-500/30 hover:border-cyan-400 transition cursor-pointer" onclick="inspectSingleProject('${p.name}')">
+            <button type="button" class="block w-full text-left p-3 rounded-lg bg-black/50 border border-cyan-500/30 hover:border-cyan-400 transition cursor-pointer" data-project="${escapeHtml(p.name)}">
               <div class="flex items-center justify-between mb-1">
-                <span class="font-bold text-cyan-300">${p.name}</span>
-                <span class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">${p.type}</span>
+                <span class="font-bold text-cyan-300">${escapeHtml(p.name)}</span>
+                <span class="text-[9px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">${escapeHtml(p.type)}</span>
               </div>
               <div class="text-[10px] text-slate-400 flex items-center justify-between">
                 <span>${p.filesCount} files</span>
-                <span>Modified: ${p.lastModified}</span>
+                <span>Modified: ${escapeHtml(p.lastModified)}</span>
               </div>
-            </div>
+            </button>
           `).join('');
+          container.querySelectorAll('[data-project]').forEach(el => el.addEventListener('click', () => inspectSingleProject(el.dataset.project)));
         } else {
           container.innerHTML = '<div class="text-center py-4 text-slate-500">No projects located in folder.</div>';
         }
@@ -1497,6 +1631,7 @@
     }
 
     function renderEmailsList(data) {
+      appState.emailLoaded = true;
       const container = document.getElementById('emailsListContainer');
       const emails = (data && data.emails) ? data.emails : [];
       const unreadCount = data ? data.unreadCount : 0;
@@ -1505,7 +1640,7 @@
       if (tabBtn) tabBtn.innerText = `INBOX (${unreadCount})`;
 
       if (emails.length === 0) {
-        container.innerHTML = '<div class="text-center py-8 text-slate-500 font-mono text-xs">Inbox is empty.</div>';
+        container.textContent = data?.error || (data?.needsAuth ? 'Connect an email account in Settings to see your inbox.' : 'Inbox is empty.');
         return;
       }
 
@@ -1515,7 +1650,7 @@
             <span class="font-bold text-cyan-300 text-xs truncate max-w-[260px]">${escapeHtml(e.sender)}</span>
             <div class="flex items-center gap-2">
               ${e.unread ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-700 font-bold">UNREAD</span>' : '<span class="text-[9px] text-slate-500">READ</span>'}
-              <span class="text-[10px] text-slate-500 font-mono">${e.date}</span>
+              <span class="text-[10px] text-slate-500 font-mono">${escapeHtml(e.date)}</span>
             </div>
           </div>
           <div class="font-semibold text-slate-200 text-xs mb-1.5">${escapeHtml(e.subject)}</div>
@@ -1523,60 +1658,43 @@
             ${escapeHtml(e.body || e.summary)}
           </div>
           <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-800/80">
-            <button onclick="replyToEmail('${escapeHtml(e.sender)}', '${escapeHtml(e.subject)}')" class="px-2.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 text-[10px] font-mono transition flex items-center gap-1">
+            <button data-sender="${escapeHtml(e.sender)}" data-subject="${escapeHtml(e.subject)}" class="px-2.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/40 text-cyan-300 text-[10px] font-mono transition flex items-center gap-1">
               <i data-lucide="corner-up-left" class="w-2.5 h-2.5"></i>
               <span>Reply</span>
             </button>
           </div>
         </div>
       `).join('');
-      lucide.createIcons();
+      container.querySelectorAll('[data-sender]').forEach(el => el.addEventListener('click', () => replyToEmail(el.dataset.sender, el.dataset.subject)));
+      window.lucide?.createIcons();
     }
 
     function replyToEmail(sender, subject) {
       const cleanSender = (sender || '').split('<')[0].replace(/['"]/g, '').trim();
       const input = document.getElementById('bottomQuickInput');
-      input.value = `Draft reply to ${cleanSender} regarding "${subject}": `;
-      input.focus();
+      document.getElementById('hudDeck').classList.remove('translate-x-full');
+      switchDeckTab('chat');
+      const drawer = document.getElementById('drawerPromptInput');
+      drawer.value = 'Draft reply to ' + cleanSender + ' regarding "' + subject + '": ';
+      drawer.focus();
     }
 
     // Price Comparison View
     function renderPriceComparison(data) {
-      switchDeckTab('prices');
       const container = document.getElementById('priceComparisonResults');
       if (!data) return;
-
-      container.innerHTML = `
-        <div class="p-4 rounded-xl bg-gradient-to-br from-cyan-950/60 to-black border border-cyan-400 shadow-lg">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-[10px] text-slate-400 uppercase tracking-widest font-mono">BEST MARKET MATCH</span>
-            <span class="text-xs font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-700">Save ${data.savingsPercentage || '15%'}</span>
-          </div>
-          <div class="text-base font-bold text-cyan-200 font-hud mb-1">${escapeHtml(data.item)}</div>
-          <div class="flex items-baseline gap-2 mb-3">
-            <span class="text-2xl font-black text-emerald-400 font-mono">${data.lowestPrice}</span>
-            <span class="text-xs text-slate-400 line-through">Avg: ${data.averagePrice}</span>
-          </div>
-          <div class="space-y-1.5 border-t border-cyan-500/20 pt-2 text-[11px]">
-            ${(data.offers || []).map(o => `
-              <div class="flex items-center justify-between p-2 rounded bg-black/40 border border-slate-800">
-                <span class="font-bold text-slate-200">${o.store}</span>
-                <div class="flex items-center gap-3">
-                  <span class="text-[10px] text-slate-400">${o.shipping}</span>
-                  <span class="font-mono font-bold text-cyan-300">$${o.price}</span>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
+      container.innerHTML = '<h3 class="text-base font-semibold text-slate-100">' + escapeHtml(data.item) + '</h3>' +
+        (data.error ? '<p class="text-slate-300">' + escapeHtml(data.error) + '</p>' : '<p class="text-slate-400">Published price references. Check the retailer for current pricing and availability.</p>') +
+        (data.offers || []).map(offer => '<div class="p-3 rounded-lg border border-slate-700 bg-black/25 space-y-2">' +
+          sourceLink(offer) + '<p class="font-semibold text-emerald-300">' + escapeHtml(offer.prices.join(' · ')) +
+          '</p><p class="text-slate-300 leading-relaxed">' + escapeHtml(offer.snippet) + '</p></div>').join('');
     }
 
     function runPriceSearchManual() {
       const input = document.getElementById('priceSearchInput');
       const val = input.value.trim();
       if (!val) return;
-      dispatchCommand(`Compare prices of ${val}`);
+      dispatchCommand('Compare prices of ' + val);
     }
 
     // Chat Message Helpers
@@ -1587,7 +1705,7 @@
     function sendChatMessageFromDrawer() {
       const input = document.getElementById('drawerPromptInput');
       const val = input.value.trim();
-      if (!val) return;
+      if (!val || appState.busy) return;
       input.value = '';
       dispatchCommand(val);
     }
@@ -1599,61 +1717,123 @@
     function sendBottomInput() {
       const input = document.getElementById('bottomQuickInput');
       const val = input.value.trim();
-      if (!val) return;
+      if (!val || appState.busy) return;
       input.value = '';
       dispatchCommand(val);
     }
 
-    function appendChatMessage(role, text) {
-      const stream = document.getElementById('chatStream');
-      const div = document.createElement('div');
-      div.className = 'p-3 rounded-lg border text-xs';
+    const markdown = window.markdownit?.({ html: false, linkify: true, breaks: true });
+    if (markdown) markdown.renderer.rules.image = (tokens, index) => escapeHtml(tokens[index].content || 'Image');
 
-      if (role === 'user') {
-        div.className += ' bg-cyan-900/20 border-cyan-500/40 text-cyan-100 ml-4';
-        div.innerHTML = `<div class="font-bold text-cyan-400 mb-1">YOU</div><div>${escapeHtml(text)}</div>`;
-      } else if (role === 'assistant') {
-        const isUltron = activePersona === 'ultron';
-        div.className += isUltron ? ' bg-red-950/40 border-red-500/40 text-red-200 mr-2' : ' bg-cyan-950/40 border-cyan-400/40 text-cyan-200 mr-2';
-        div.innerHTML = `<div class="font-bold ${isUltron ? 'text-red-400' : 'text-cyan-300'} mb-1">
-          <span>${PERSONAS[activePersona].title}</span>
-        </div><div>${escapeHtml(text)}</div>`;
-      } else {
-        div.className += ' bg-red-950/40 border-red-500/40 text-red-200';
-        div.innerHTML = `<div class="font-bold text-red-400 mb-1">ALERT</div><div>${escapeHtml(text)}</div>`;
+    function renderMessageBody(element, text, formatted) {
+      if (!formatted || !markdown) {
+        element.textContent = text;
+        element.style.whiteSpace = 'pre-wrap';
+        return;
       }
+      element.innerHTML = markdown.render(text);
+      element.querySelectorAll('a').forEach(link => {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      });
+    }
 
-      stream.appendChild(div);
+    function appendChatMessage(role, text, persona = activePersona) {
+      const stream = document.getElementById('chatStream');
+      document.getElementById('chatWelcome').hidden = true;
+      const div = document.createElement('div');
+      const label = role === 'user' ? 'You' : role === 'assistant' ? PERSONAS[persona]?.title || 'Assistant' : 'Request failed';
+      div.className = 'chat-message rounded-xl border p-3.5 ' +
+        (role === 'user' ? 'bg-cyan-900/20 border-cyan-500/25 ml-6 text-slate-100' : role === 'system' ?
+          'bg-red-950/30 border-red-500/40 text-red-200' : 'border-slate-700 bg-black/30 text-slate-100 mr-3');
+      const heading = document.createElement('div');
+      heading.className = 'flex items-center justify-between gap-2 text-xs font-semibold text-cyan-300 mb-2';
+      heading.textContent = label;
+      if (role === 'assistant') {
+        const copy = document.createElement('button');
+        copy.className = 'text-slate-400 hover:text-white text-xs font-normal';
+        copy.textContent = 'Copy';
+        copy.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy failed'; }
+          setTimeout(() => copy.textContent = 'Copy', 1800);
+        });
+        heading.append(copy);
+      }
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      renderMessageBody(content, text, role === 'assistant');
+      div.append(heading, content);
+      stream.append(div);
       stream.scrollTop = stream.scrollHeight;
     }
 
-    function showToolCard(tool) {
-      const card = document.getElementById('toolExecutionCard');
-      const name = document.getElementById('toolExecutionName');
-      const output = document.getElementById('toolExecutionOutput');
+    function sourceLink(result) {
+      try {
+        const link = new URL(result.url);
+        if (!['http:', 'https:'].includes(link.protocol)) return '';
+        return '<a class="block text-cyan-300 underline underline-offset-2" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(link.href) + '">' + escapeHtml(result.title || link.hostname) + '</a>';
+      } catch { return ''; }
+    }
 
-      card.classList.remove('hidden');
-      name.innerText = `Action: ${tool.name}`;
-      output.innerText = JSON.stringify(tool.result, null, 2);
-
-      document.getElementById('hudDeck').classList.remove('translate-x-full');
-      if (tool.name === 'email_assistant') {
-        switchDeckTab('emails');
-      } else if (tool.name === 'project_helper') {
-        switchDeckTab('projects');
-      } else if (tool.name === 'compare_prices') {
-        switchDeckTab('prices');
-      } else if (tool.name === 'weather_radar') {
-        switchDeckTab('chat');
-      } else if (tool.name === 'system_diagnostics' || tool.name === 'desktop_commander') {
-        switchDeckTab('chat');
-      } else {
-        switchDeckTab('chat');
+    function renderPersonalItems(output, items, isMemory) {
+      if (!items.length) { output.textContent = isMemory ? 'No saved memories.' : 'No reminders.'; return; }
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'p-2 rounded border border-slate-700/80 bg-black/25 space-y-1';
+        const text = document.createElement('div');
+        text.className = 'leading-relaxed text-slate-100';
+        text.textContent = item.text;
+        row.append(text);
+        const controls = document.createElement('div');
+        controls.className = 'flex items-center justify-between flex-wrap gap-2 text-[11px] text-slate-400';
+        const label = document.createElement('span');
+        label.textContent = isMemory ? new Date(item.createdAt).toLocaleDateString() : (item.completedAt ? 'Completed' : item.dueAt <= Date.now() ? 'Due' : new Date(item.dueAt).toLocaleString());
+        controls.append(label);
+        const actions = document.createElement('div');
+        actions.className = 'flex gap-2';
+        const commands = isMemory ? [['Forget', 'Forget memory ' + item.id]] : [
+          ...(item.completedAt ? [] : [['Complete', 'Complete reminder ' + item.id]]), ['Remove', 'Remove reminder ' + item.id]
+        ];
+        for (const [name, command] of commands) {
+          const button = document.createElement('button');
+          button.className = 'text-cyan-300 hover:underline px-1 py-1';
+          button.textContent = name;
+          button.setAttribute('aria-label', name + ' ' + item.text);
+          button.onclick = () => dispatchCommand(command, name + ': ' + item.text);
+          actions.append(button);
+        }
+        controls.append(actions);
+        row.append(controls);
+        output.append(row);
       }
     }
 
+    function showToolCard(tool) {
+      appState.lastTool = tool;
+      const card = document.getElementById('toolExecutionCard');
+      const output = document.getElementById('toolExecutionOutput');
+      const names = { compare_prices: 'Published price references', project_helper: 'Projects', email_assistant: 'Inbox', web_search: 'Web search', search_web: 'Web search', github_search: 'GitHub repositories', search_github: 'GitHub repositories', weather: 'Weather', weather_radar: 'Weather', system_diagnostics: 'System diagnostics', desktop_commander: 'Desktop command', list_project_files: 'Project files', read_project_file: 'Project file', personal_memory: 'Saved memory', reminders: 'Reminders', list_reminders: 'Reminders' };
+      document.getElementById('toolExecutionName').textContent = names[tool.name] || tool.name;
+      output.replaceChildren();
+      const result = tool.result || {};
+      if (result.error) output.textContent = result.error;
+      else if (tool.name === 'personal_memory') renderPersonalItems(output, result.memories || [], true);
+      else if (['reminders', 'list_reminders'].includes(tool.name)) renderPersonalItems(output, result.reminders || [], false);
+      else if (['search_web', 'web_search', 'search_github', 'github_search'].includes(tool.name)) output.innerHTML = (result.results || []).map(sourceLink).join('');
+      else if (['compare_prices', 'project_helper', 'email_assistant'].includes(tool.name)) {
+        const tab = { compare_prices: 'prices', project_helper: 'projects', email_assistant: 'emails' }[tool.name];
+        const button = document.createElement('button');
+        button.className = 'text-cyan-300 underline underline-offset-2';
+        button.textContent = 'Open ' + tab;
+        button.onclick = () => switchDeckTab(tab);
+        output.append(button);
+      } else if (result.filePath) output.textContent = 'Read ' + result.filePath;
+      else output.textContent = Object.entries(result).filter(([,v]) => v == null || ['string','number','boolean'].includes(typeof v)).map(([k,v]) => k + ': ' + (v ?? 'Unavailable')).join(' · ');
+      card.classList.remove('hidden');
+    }
+
     function escapeHtml(str) {
-      return (str || '').replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     // Per-Persona Model Dropdown Population
@@ -1667,11 +1847,11 @@
           ? appState.ollama.models
           : ['llama3.2:3b'];
       } else if (prov === 'groq') {
-        return ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'];
+        return ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
       } else if (prov === 'gemini') {
-        return ['gemini-2.5-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'];
+        return ['gemini-2.5-flash', 'gemini-2.5-pro'];
       } else if (prov === 'codex') {
-        return ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo'];
+        return ['gpt-4o', 'gpt-4o-mini'];
       }
       return [];
     }
@@ -1682,11 +1862,11 @@
       if (!provSel || !modelSel) return;
 
       // Set saved provider
-      if (savedProvider) provSel.value = savedProvider;
+      provSel.value = savedProvider || '';
 
       function refreshModels() {
         const prov = provSel.value;
-        const models = prov ? getModelsForProvider(prov) : [];
+        const models = prov ? [...new Set([...getModelsForProvider(prov), ...(prov === savedProvider && savedModel ? [savedModel] : [])])] : [];
         modelSel.innerHTML = '<option value="">(Use Global Default)</option>';
         models.forEach(m => {
           const opt = document.createElement('option');
@@ -1698,24 +1878,28 @@
       }
 
       refreshModels();
-      provSel.addEventListener('change', refreshModels);
+      provSel.onchange = refreshModels;
     }
 
     // Settings Modal
     function openSettingsModal() {
       document.getElementById('settingsModal').classList.remove('hidden');
+      document.getElementById('personalContextInCloud').checked = appState.config?.personalContextInCloud === true;
+      updateNotificationPermission();
 
+      ['globalOpenaiKeyInput', 'globalGroqKeyInput', 'globalGeminiKeyInput', 'emailUserPassword'].forEach(id => document.getElementById(id).value = '');
       // Populate current keys & email if saved
       if (appState.config) {
         if (appState.config.keys) {
           const groqIn = document.getElementById('globalGroqKeyInput');
           const geminiIn = document.getElementById('globalGeminiKeyInput');
+          if (appState.config.keys.openai) { document.getElementById('globalOpenaiKeyInput').placeholder = 'Key saved · enter to replace'; updateKeyPill('openaiKeyStatusPill', true); }
           if (groqIn && appState.config.keys.groq) {
-            groqIn.value = appState.config.keys.groq;
+            groqIn.placeholder = 'Key saved · enter to replace';
             updateKeyPill('groqKeyStatusPill', true);
           }
           if (geminiIn && appState.config.keys.gemini) {
-            geminiIn.value = appState.config.keys.gemini;
+            geminiIn.placeholder = 'Key saved · enter to replace';
             updateKeyPill('geminiKeyStatusPill', true);
           }
         }
@@ -1725,7 +1909,7 @@
           const provSel = document.getElementById('emailProviderSelect');
           const passIn = document.getElementById('emailUserPassword');
           if (userIn && acc.user) userIn.value = acc.user;
-          if (passIn && acc.pass) passIn.value = acc.pass;
+          if (passIn && acc.connected) passIn.placeholder = 'Password saved · enter to reconnect';
           if (provSel && acc.provider) provSel.value = acc.provider;
           updateEmailAccountUI(acc.user || '', !!acc.connected);
         }
@@ -1743,7 +1927,7 @@
         appState.ultronProvider, appState.ultronModel
       );
 
-      lucide.createIcons();
+      window.lucide?.createIcons();
     }
 
     async function connectAndSyncRealEmail() {
@@ -1822,7 +2006,7 @@
 
     // Dismiss modal on ESC key
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeSettingsModal();
+      if (e.key === 'Escape') { closeSettingsModal(); document.getElementById('agentWorkspaceModal').classList.add('hidden'); document.getElementById('hudDeck').classList.add('translate-x-full'); }
     });
 
     function togglePasswordVisibility(id) {
@@ -1846,157 +2030,102 @@
     function selectProviderTab(prov) {
       appState.selectedTab = prov;
       ['ollama', 'jan', 'groq', 'gemini', 'codex'].forEach(p => {
-        const tab = document.getElementById(`tab-${p}`);
-        if (!tab) return;
-        if (p === prov) {
-          tab.className = 'p-2 rounded-lg border text-xs font-mono text-center transition bg-cyan-950/80 border-cyan-400 text-cyan-300 font-bold';
-        } else {
-          tab.className = 'p-2 rounded-lg border text-xs font-mono text-center transition bg-black/40 border-slate-700 text-slate-400';
-        }
+        const tab = document.getElementById('tab-' + p);
+        tab.className = 'p-2 rounded-lg border text-xs font-mono text-center transition ' + (p === prov ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300 font-bold' : 'bg-black/40 border-slate-700 text-slate-400');
+        tab.setAttribute('aria-pressed', String(p === prov));
       });
-
-      const opt = document.getElementById('providerOptions');
-      if (prov === 'ollama') {
-        opt.innerHTML = `
-          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
-            <div class="flex items-center justify-between text-cyan-300 font-bold">
-              <span>OLLAMA ENGINE</span>
-              <span class="text-emerald-400 text-[10px]">LOCAL // CONNECTED</span>
-            </div>
-            <div>
-              <label class="block text-slate-300 mb-1">Model Name:</label>
-              <input type="text" id="modalModelInput" value="${appState.activeModel || 'llama3.2:3b'}" class="w-full bg-black/60 border border-slate-700 rounded px-3 py-1.5 text-cyan-200" />
-            </div>
-          </div>
-        `;
-      } else if (prov === 'jan') {
-        const janModels = (appState.jan && appState.jan.models && appState.jan.models.length > 0)
-          ? appState.jan.models
-          : ['qwen2_5-coder-14b-instruct-q4_k_m', 'Jan-v3.5-4B-Q4_K_XL', 'Jan-v2-VL-high-Q4_K_M'];
-
-        opt.innerHTML = `
-          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
-            <div class="flex items-center justify-between text-cyan-300 font-bold">
-              <span>JAN ENGINE (LOCAL)</span>
-              <span class="text-emerald-400 text-[10px] bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800">MODELS AUTO-DETECTED</span>
-            </div>
-            <div>
-              <label class="block text-slate-300 mb-1">Installed Jan Model:</label>
-              <select id="modalModelInput" class="w-full bg-black/60 border border-cyan-500/40 rounded px-3 py-1.5 text-cyan-200 font-mono">
-                ${janModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-        `;
-      } else if (prov === 'groq') {
-        const groqModels = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it'];
-        opt.innerHTML = `
-          <div class="p-3 rounded-lg bg-black/40 border border-amber-500/30 space-y-2">
-            <div class="flex items-center justify-between text-amber-300 font-bold">
-              <span>GROQ ENGINE (CLOUD LPUs)</span>
-              <span class="text-amber-400 text-[10px]">ULTRA-FAST INFERENCE</span>
-            </div>
-            <p class="text-slate-400 text-[11px]">Sub-second response speeds using LPUs. Set your key below.</p>
-            <div>
-              <label class="block text-slate-300 mb-1">Select Groq Model:</label>
-              <select id="modalModelInput" class="w-full bg-black/60 border border-amber-500/40 rounded px-3 py-1.5 text-amber-200 font-mono">
-                ${groqModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-        `;
-      } else if (prov === 'gemini') {
-        const geminiModels = ['gemini-2.5-flash', 'gemini-1.5-pro', 'gemini-1.5-flash'];
-        opt.innerHTML = `
-          <div class="p-3 rounded-lg bg-black/40 border border-purple-500/30 space-y-2">
-            <div class="flex items-center justify-between text-purple-300 font-bold">
-              <span>GEMINI ENGINE (GOOGLE)</span>
-              <span class="text-purple-400 text-[10px]">DEEP REASONING</span>
-            </div>
-            <p class="text-slate-400 text-[11px]">Direct integration with Google Gemini Models. Set your key below.</p>
-            <div>
-              <label class="block text-slate-300 mb-1">Select Gemini Model:</label>
-              <select id="modalModelInput" class="w-full bg-black/60 border border-purple-500/40 rounded px-3 py-1.5 text-purple-200 font-mono">
-                ${geminiModels.map(m => `<option value="${m}" ${m === appState.activeModel ? 'selected' : ''}>${m}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-        `;
-      } else if (prov === 'codex') {
-        opt.innerHTML = `
-          <div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">
-            <div class="text-cyan-300 font-bold">CODEX / OPENAI</div>
-            <p class="text-slate-400 text-[11px]">Using auto-detected session token from PC.</p>
-            <input type="text" id="modalModelInput" value="${appState.activeModel || 'gpt-4o'}" class="w-full bg-black/60 border border-slate-700 rounded px-3 py-1.5 text-cyan-200" />
-          </div>
-        `;
-      }
+      const names = { ollama: 'Ollama', jan: 'Jan', groq: 'Groq', gemini: 'Gemini', codex: 'OpenAI' };
+      const local = ['jan', 'ollama'].includes(prov);
+      const models = getModelsForProvider(prov);
+      const current = prov === appState.activeProvider ? appState.activeModel : models[0];
+      const notice = local ? (appState[prov]?.online ? 'Local engine connected.' : 'Local engine offline. Start ' + names[prov] + ' to use this model.') : 'Cloud provider. An API key is required.';
+      document.getElementById('providerOptions').innerHTML =
+        '<div class="p-3 rounded-lg bg-black/40 border border-cyan-500/30 space-y-2">' +
+        '<p class="font-semibold text-cyan-200">' + names[prov] + '</p><p class="text-slate-400">' + notice + '</p>' +
+        '<label for="modalModelInput" class="block text-slate-300">Model ID</label>' +
+        '<input type="text" id="modalModelInput" list="modelSuggestions" class="w-full bg-black/60 border border-slate-700 rounded px-3 py-2 text-cyan-200">' +
+        '<datalist id="modelSuggestions"></datalist></div>';
+      document.getElementById('modalModelInput').value = current || '';
+      models.forEach(m => document.getElementById('modelSuggestions').append(new Option(m, m)));
     }
 
     async function saveAndApplySettings() {
-      const modelVal = document.getElementById('modalModelInput') ? document.getElementById('modalModelInput').value.trim() : appState.activeModel;
-      appState.activeProvider = appState.selectedTab;
-      appState.activeModel = modelVal;
-
-      // Read per-persona settings
-      const jProv = document.getElementById('jarvisProviderSelect')?.value || null;
-      const jModel = document.getElementById('jarvisModelSelect')?.value || null;
-      const uProv = document.getElementById('ultronProviderSelect')?.value || null;
-      const uModel = document.getElementById('ultronModelSelect')?.value || null;
-
-      appState.jarvisProvider = jProv || null;
-      appState.jarvisModel = jModel || null;
-      appState.ultronProvider = uProv || null;
-      appState.ultronModel = uModel || null;
-
+      const model = document.getElementById('modalModelInput').value.trim();
+      if (!model) { alert('Enter a model ID.'); return; }
       const payload = {
-        activeProvider: appState.activeProvider,
-        activeModel: appState.activeModel,
-        jarvisProvider: appState.jarvisProvider,
-        jarvisModel: appState.jarvisModel,
-        ultronProvider: appState.ultronProvider,
-        ultronModel: appState.ultronModel,
+        activeProvider: appState.selectedTab, activeModel: model,
+        personalContextInCloud: document.getElementById('personalContextInCloud').checked,
+        jarvisProvider: document.getElementById('jarvisProviderSelect').value || null,
+        jarvisModel: document.getElementById('jarvisModelSelect').value || null,
+        ultronProvider: document.getElementById('ultronProviderSelect').value || null,
+        ultronModel: document.getElementById('ultronModelSelect').value || null,
         keys: {}
       };
-
-      const groqKey = document.getElementById('globalGroqKeyInput') ? document.getElementById('globalGroqKeyInput').value.trim() : '';
-      const geminiKey = document.getElementById('globalGeminiKeyInput') ? document.getElementById('globalGeminiKeyInput').value.trim() : '';
-
-      if (groqKey) {
-        payload.keys.groq = groqKey;
-        if (!appState.config) appState.config = {};
-        if (!appState.config.keys) appState.config.keys = {};
-        appState.config.keys.groq = groqKey;
-        updateKeyPill('groqKeyStatusPill', true);
+      const inputs = { openai: 'globalOpenaiKeyInput', groq: 'globalGroqKeyInput', gemini: 'globalGeminiKeyInput' };
+      for (const [key, id] of Object.entries(inputs)) {
+        const value = document.getElementById(id).value.trim();
+        if (value) payload.keys[key] = value;
       }
-      if (geminiKey) {
-        payload.keys.gemini = geminiKey;
-        if (!appState.config) appState.config = {};
-        if (!appState.config.keys) appState.config.keys = {};
-        appState.config.keys.gemini = geminiKey;
-        updateKeyPill('geminiKeyStatusPill', true);
-      }
-
-      await fetch('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-
-      // Update HUD to reflect current persona's engine
-      updateHudForPersona(activePersona);
-
-      closeSettingsModal();
-
-      // Speak confirmation with persona engine details
-      const { provider: curProv, model: curMdl } = getPersonaEngine(activePersona);
-      speakResponse(`Engine configuration updated. ${PERSONAS[activePersona].title} is now running on ${curProv}, model ${curMdl}.`);
+      try {
+        const response = await fetch('/api/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to save settings.');
+        appState.config = data.config;
+        const { keys, ...settings } = payload;
+        Object.assign(appState, settings);
+        Object.values(inputs).forEach(id => document.getElementById(id).value = '');
+        updateHudForPersona(activePersona);
+        closeSettingsModal();
+      } catch (err) { alert(err.message); }
     }
 
     // -------------------------------------------------------------
     // WEBSOCKET NATIVE HARDWARE SPEECH STREAMING
     // -------------------------------------------------------------
     let ws = null;
+
+    function updateNotificationPermission() {
+      const btn = document.getElementById('notificationPermissionBtn');
+      const status = document.getElementById('notificationPermissionStatus');
+      const permission = window.Notification?.permission;
+      btn.disabled = !permission || permission !== 'default';
+      btn.textContent = permission === 'granted' ? 'Desktop notifications enabled' : permission === 'denied' ? 'Notifications blocked' : 'Enable desktop notifications';
+      status.textContent = permission === 'granted' ? 'A desktop alert appears when a reminder is due and Jarvis is open.' : permission === 'denied' ? 'Allow notifications in browser site settings to enable desktop alerts.' : 'Reminders appear in Jarvis while it is open.';
+    }
+
+    async function enableReminderNotifications() {
+      try {
+        if (window.Notification?.permission === 'default') await Notification.requestPermission();
+        updateNotificationPermission();
+      } catch {
+        document.getElementById('notificationPermissionStatus').textContent = 'Desktop notifications are unavailable in this browser.';
+      }
+    }
+
+    function openReminderList() {
+      document.getElementById('reminderToast').classList.add('hidden');
+      document.getElementById('agentWorkspaceModal').classList.add('hidden');
+      document.getElementById('hudDeck').classList.remove('translate-x-full');
+      switchDeckTab('chat');
+      if (!appState.busy) dispatchCommand('Show reminders');
+    }
+
+    function deliverReminder(reminder) {
+      const message = 'Reminder due: ' + reminder.text;
+      appendChatMessage('assistant', message);
+      appState.chatHistory.push({ role: 'assistant', content: message, localOnly: true, persona: activePersona });
+      saveConversation();
+      const toast = document.getElementById('reminderToast');
+      document.getElementById('reminderToastText').textContent = reminder.text;
+      toast.classList.remove('hidden');
+      if (appState.lastTool?.name === 'reminders' && !document.getElementById('toolExecutionCard').classList.contains('hidden')) showToolCard(appState.lastTool);
+      if (document.hidden && window.Notification?.permission === 'granted') {
+        try { new Notification('Jarvis reminder', { body: reminder.text, tag: reminder.id }); } catch {}
+      }
+      if (appState.voiceEnabled && !appState.busy && !appState.isSpeaking) speakResponse('You have a reminder due. Check the activity deck.');
+    }
 
     function connectNativeVoiceSocket() {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -2005,14 +2134,15 @@
 
       ws.onopen = () => {
         console.log('[NATIVE WS] Connected to Hardware Mic Bridge.');
-        updatePillUI('MIC ONLINE // SAY "JARVIS" OR "ULTRON"', true);
-        updateMicStatus('WINDOWS HARDWARE MIC // 24/7 ACTIVE');
+        updateMicStatus('Voice bridge connected');
       };
 
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (data.type === 'VOICE_HEARD') {
+          if (data.type === 'REMINDER_DUE') { deliverReminder(data.reminder); return; }
+          if (data.type === 'STATUS') { updateMicStatus(data.message === 'NATIVE_MIC_ACTIVE' ? 'Native microphone active' : 'Native microphone unavailable'); return; }
+          if (data.type === 'VOICE_HEARD' && !appState.isSpeaking && !appState.busy) {
             const rawText = (data.text || '').toLowerCase().trim();
             console.log('[WS VOICE HEARD]:', rawText);
             document.getElementById('heardTranscriptFeedback').innerText = `HARDWARE MIC: "${rawText}"`;
@@ -2036,6 +2166,7 @@
                 dispatchCommand(command);
               } else {
                 // Ensure browser Web Speech recognition is also awake and capturing
+                browserMicEnabled = true;
                 autoStartSpeechEngine();
                 isAwakeListening = true;
                 accumulatedUserPrompt = '';
@@ -2090,7 +2221,7 @@
       loadWorkspaceProjects();
       loadAgentSkills();
       syncWsEngineDropdowns();
-      lucide.createIcons();
+      window.lucide?.createIcons();
     }
 
     function syncWsEngineDropdowns() {
@@ -2109,11 +2240,14 @@
 
       const prov = engSel.value;
       wsState.engine = prov;
+      const providerNotice = document.getElementById('wsProviderNotice');
+      providerNotice.textContent = ['jan', 'ollama'].includes(prov) ? 'Local inference' : 'Cloud inference · selected file context is sent to the provider';
       const models = getModelsForProvider(prov);
 
-      mdlSel.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('');
+      mdlSel.replaceChildren(...models.map(m => new Option(m, m)));
       if (models.length > 0) {
         mdlSel.value = (prov === appState.activeProvider && appState.activeModel) ? appState.activeModel : models[0];
+        if (!mdlSel.value) { const option = new Option(appState.activeModel, appState.activeModel); mdlSel.add(option); mdlSel.value = option.value; }
         wsState.model = mdlSel.value;
       }
     }
@@ -2145,6 +2279,7 @@
         const data = await res.json();
         const projs = data.projects || [];
         appState.projects = projs;
+        document.getElementById('wsRepoCount').textContent = 'PROJECTS (' + projs.length + ')';
 
         if (projs.length === 0) {
           listEl.innerHTML = '<div class="text-center py-6 text-slate-600 text-xs">No projects found.</div>';
@@ -2152,17 +2287,18 @@
         }
 
         listEl.innerHTML = projs.map(p => `
-          <div onclick="selectWorkspaceProject('${escapeHtml(p.name)}')" id="wsProjItem-${escapeHtml(p.name)}"
-            class="p-2.5 rounded-lg bg-black/60 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition flex items-center justify-between">
+          <button type="button" aria-pressed="false" data-project="${escapeHtml(p.name)}" id="wsProjItem-${escapeHtml(p.name)}"
+            class="w-full text-left p-2.5 rounded-lg bg-black/60 border border-slate-800 hover:border-cyan-500/50 cursor-pointer transition flex items-center justify-between">
             <div class="truncate max-w-[170px]">
               <div class="font-bold text-cyan-200 text-xs truncate">${escapeHtml(p.name)}</div>
-              <div class="text-[10px] text-slate-400">${p.filesCount} files • ${p.type}</div>
+              <div class="text-[10px] text-slate-400">${p.filesCount} entries • ${escapeHtml(p.type)}</div>
             </div>
             <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
-          </div>
+          </button>
         `).join('');
 
-        lucide.createIcons();
+        listEl.querySelectorAll('[data-project]').forEach(el => el.addEventListener('click', () => selectWorkspaceProject(el.dataset.project)));
+        window.lucide?.createIcons();
       } catch (err) {
         listEl.innerHTML = '<div class="text-center py-6 text-red-400 text-xs">Failed to load projects.</div>';
       }
@@ -2170,16 +2306,19 @@
 
     async function selectWorkspaceProject(projectName) {
       wsState.selectedProject = projectName;
+      wsState.selectedFile = null;
+      document.getElementById('wsCodeEditor').value = '';
+      document.getElementById('wsCodeEditor').readOnly = true;
+      document.getElementById('wsSaveFileBtn').disabled = true;
+      document.getElementById('wsEditorFileName').textContent = 'No file open';
       document.getElementById('wsSelectedProjectName').innerText = projectName;
 
-      // Highlight active project
-      document.querySelectorAll('#wsProjectList > div').forEach(el => {
-        el.className = el.className.replace('border-cyan-400 bg-cyan-950/40', 'border-slate-800 bg-black/60');
+      document.querySelectorAll('#wsProjectList [data-project]').forEach(el => {
+        const selected = el.dataset.project === projectName;
+        el.setAttribute('aria-pressed', String(selected));
+        el.className = 'w-full text-left p-2.5 rounded-lg border cursor-pointer transition flex items-center justify-between ' +
+          (selected ? 'border-cyan-400 bg-cyan-950/40' : 'border-slate-800 bg-black/60 hover:border-cyan-500/50');
       });
-      const activeEl = document.getElementById(`wsProjItem-${projectName}`);
-      if (activeEl) {
-        activeEl.className = 'p-2.5 rounded-lg bg-cyan-950/40 border border-cyan-400 cursor-pointer transition flex items-center justify-between';
-      }
 
       // Fetch files
       const fileListEl = document.getElementById('wsFileList');
@@ -2188,68 +2327,77 @@
       try {
         const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}`);
         const data = await res.json();
+        if (wsState.selectedProject !== projectName) return;
+        if (data.error) throw new Error(data.error);
         const files = data.files || [];
-        document.getElementById('wsFileCountBadge').innerText = `${files.length} files`;
+        document.getElementById('wsFileCountBadge').innerText = `${files.length}${data.truncated ? '+' : ''} files`;
 
         fileListEl.innerHTML = files.map(f => `
-          <div onclick="openWorkspaceFile('${escapeHtml(projectName)}', '${escapeHtml(f)}')"
-            class="px-2 py-1 rounded bg-black/40 hover:bg-cyan-950/60 border border-transparent hover:border-cyan-500/30 cursor-pointer truncate flex items-center gap-1.5 transition">
+          <button type="button" data-file="${escapeHtml(f)}"
+            class="w-full text-left px-2 py-1 rounded bg-black/40 hover:bg-cyan-950/60 border border-transparent hover:border-cyan-500/30 cursor-pointer truncate flex items-center gap-1.5 transition">
             <i data-lucide="file" class="w-3 h-3 text-cyan-400/70"></i>
             <span class="truncate">${escapeHtml(f)}</span>
-          </div>
+          </button>
         `).join('');
 
-        appendWsChatMessage('assistant', `Target workspace set to **${projectName}** (${files.length} files). I am ready to inspect, refactor, or write code.`);
-        lucide.createIcons();
+        fileListEl.querySelectorAll('[data-file]').forEach(el => el.addEventListener('click', () => openWorkspaceFile(projectName, el.dataset.file)));
+        appendWsChatMessage('assistant', 'Selected ' + projectName + '. Ask about its files or open one in the editor.');
+        window.lucide?.createIcons();
       } catch (err) {
         fileListEl.innerHTML = '<div class="text-[10px] text-red-400">Failed to load files</div>';
       }
     }
 
     async function openWorkspaceFile(projectName, filePath) {
-      wsState.selectedFile = { projectName, filePath };
-      document.getElementById('wsEditorFileName').innerText = `${projectName} / ${filePath}`;
+      const selection = { projectName, filePath };
+      wsState.selectedFile = selection;
       const editor = document.getElementById('wsCodeEditor');
-      editor.value = '// Loading file content...';
-
+      const saveBtn = document.getElementById('wsSaveFileBtn');
+      document.getElementById('wsEditorFileName').textContent = projectName + ' / ' + filePath;
+      editor.readOnly = true;
+      editor.value = 'Loading file…';
+      saveBtn.disabled = true;
       try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}/file?path=${encodeURIComponent(filePath)}`);
+        const res = await fetch('/api/projects/' + encodeURIComponent(projectName) + '/file?path=' + encodeURIComponent(filePath));
         const data = await res.json();
-        editor.value = data.content || '// (File is empty or binary)';
+        if (wsState.selectedFile !== selection) return;
+        if (data.error || typeof data.content !== 'string') throw new Error(data.error || 'Unable to read file.');
+        selection.revision = data.revision;
+        editor.value = data.content;
+        editor.readOnly = false;
+        saveBtn.disabled = false;
       } catch (err) {
-        editor.value = '// Failed to read file: ' + err.message;
+        if (wsState.selectedFile !== selection) return;
+        editor.value = err.message;
+        wsState.selectedFile = null;
       }
     }
 
     async function saveActiveWorkspaceFile() {
-      if (!wsState.selectedFile) {
-        alert('Please open a file first.');
-        return;
-      }
-
-      const content = document.getElementById('wsCodeEditor').value;
-      const { projectName, filePath } = wsState.selectedFile;
+      const selection = wsState.selectedFile;
+      if (!selection?.revision) return;
+      const editor = document.getElementById('wsCodeEditor');
       const saveBtn = document.getElementById('wsSaveFileBtn');
-      saveBtn.innerText = 'Saving...';
-
+      saveBtn.disabled = true;
+      editor.readOnly = true;
+      saveBtn.textContent = 'Saving…';
       try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(projectName)}/file`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filePath, content })
+        const res = await fetch('/api/projects/' + encodeURIComponent(selection.projectName) + '/file', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filePath: selection.filePath, content: editor.value, revision: selection.revision })
         });
         const data = await res.json();
-        if (data.success) {
-          saveBtn.innerText = 'Saved ✓';
-          setTimeout(() => { saveBtn.innerText = 'Save'; }, 1500);
-          appendWsChatMessage('assistant', `File **${filePath}** successfully committed to **${projectName}**.`);
-        } else {
-          alert('Save error: ' + data.error);
-          saveBtn.innerText = 'Save';
-        }
+        if (!data.success) throw new Error(data.error || 'Save failed.');
+        selection.revision = data.revision;
+        appendWsChatMessage('assistant', 'Saved ' + selection.filePath);
       } catch (err) {
-        alert('Failed to save: ' + err.message);
-        saveBtn.innerText = 'Save';
+        appendWsChatMessage('assistant', 'Save failed: ' + err.message);
+      } finally {
+        if (wsState.selectedFile === selection) {
+          saveBtn.disabled = false;
+          editor.readOnly = false;
+          saveBtn.textContent = 'Save';
+        }
       }
     }
 
@@ -2323,11 +2471,13 @@
     async function sendWsMessage() {
       const inEl = document.getElementById('wsPromptInput');
       const text = inEl.value.trim();
-      if (!text) return;
+      if (!text || wsState.busy) return;
+      wsState.busy = true;
       inEl.value = '';
 
       appendWsChatMessage('user', text);
-      wsState.chatHistory.push({ role: 'user', content: text });
+      const userMessage = { role: 'user', content: text };
+      wsState.chatHistory.push(userMessage);
 
       const payload = {
         messages: wsState.chatHistory,
@@ -2335,7 +2485,7 @@
         model: wsState.model,
         persona: activePersona,
         activeSkillId: wsState.activeSkill,
-        activeProjectContext: wsState.selectedProject ? { projectName: wsState.selectedProject } : null
+        activeProjectContext: wsState.selectedProject ? { projectName: wsState.selectedProject, filePath: wsState.selectedFile?.revision ? wsState.selectedFile.filePath : null } : null
       };
 
       try {
@@ -2345,12 +2495,16 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json();
-        const reply = data.message ? data.message.content : 'Execution acknowledged.';
+        if (!res.ok || !data.message?.content) throw new Error(data.error || 'No response received.');
+        const reply = data.message.content;
         appendWsChatMessage('assistant', reply);
-        wsState.chatHistory.push({ role: 'assistant', content: reply });
-        speakResponse(reply);
+        if (data.localOnly) userMessage.localOnly = true;
+        wsState.chatHistory.push({ role: 'assistant', content: reply, localOnly: data.localOnly === true });
+        speakResponse(data.localOnly ? 'Your personal information is updated.' : reply);
       } catch (err) {
-        appendWsChatMessage('assistant', `Execution error: ${err.message}`);
+        appendWsChatMessage('assistant', 'Execution error: ' + err.message);
+      } finally {
+        wsState.busy = false;
       }
     }
 
@@ -2358,31 +2512,35 @@
       const stream = document.getElementById('wsChatStream');
       if (!stream) return;
       const div = document.createElement('div');
-      div.className = 'p-3 rounded-lg border text-xs';
+      div.className = 'chat-message p-3 rounded-lg border';
 
       if (role === 'user') {
         div.className += ' bg-cyan-900/20 border-cyan-500/40 text-cyan-100 ml-4';
-        div.innerHTML = `<div class="font-bold text-cyan-400 mb-1">YOU</div><div>${escapeHtml(text)}</div>`;
+        div.innerHTML = `<div class="font-bold text-cyan-400 mb-1 text-xs">YOU</div>`;
       } else {
         const isUltron = activePersona === 'ultron';
         div.className += isUltron ? ' bg-red-950/40 border-red-500/40 text-red-200 mr-2' : ' bg-cyan-950/40 border-cyan-400/40 text-cyan-200 mr-2';
-        div.innerHTML = `<div class="font-bold ${isUltron ? 'text-red-400' : 'text-cyan-300'} mb-1 flex items-center justify-between">
-          <span>${PERSONAS[activePersona].title} (${wsState.engine} // ${wsState.model})</span>
-        </div><div class="whitespace-pre-wrap">${escapeHtml(text)}</div>`;
+        div.innerHTML = `<div class="font-bold ${isUltron ? 'text-red-400' : 'text-cyan-300'} mb-1 text-xs flex items-center justify-between">
+          <span>${PERSONAS[activePersona].title} (${escapeHtml(wsState.engine)} · ${escapeHtml(wsState.model)})</span>
+        </div>`;
       }
-
+      const content = document.createElement('div');
+      content.className = 'message-content';
+      renderMessageBody(content, text, role !== 'user');
+      div.append(content);
       stream.appendChild(div);
       stream.scrollTop = stream.scrollHeight;
     }
 
     // Startup & Immediate Initialization
     function bootstrap() {
-      initVisualizer();
+      import('/vendor/three/three.module.js').then(module => {
+        window.THREE = module;
+        initVisualizer();
+      }).catch(err => console.warn('Visualizer unavailable:', err.message));
+      restoreConversation();
+      updateVoiceButton();
       connectNativeVoiceSocket();
-      autoStartSpeechEngine();
-      loadProjectsList();
-      loadEmailsList();
-
       fetch('/api/status')
         .then(r => r.json())
         .then(data => {
@@ -2390,6 +2548,8 @@
             appState.config = data.config;
             appState.jan = data.jan;
             appState.ollama = data.ollama;
+            if (data.nativeListener) { updateMicStatus('Native microphone active'); updatePillUI('Say Jarvis or Ultron', true); }
+            else updateMicStatus('Microphone available on demand');
             if (data.config) {
               appState.activeProvider = data.config.activeProvider;
               appState.activeModel = data.config.activeModel;

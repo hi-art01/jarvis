@@ -5,6 +5,6 @@ echo ====================================================
 echo             STARTING J.A.R.V.I.S.
 echo ====================================================
 echo.
-start http://localhost:3030
+set JARVIS_OPEN_BROWSER=1
 npm start
 pause

@@ -95,6 +95,10 @@ $choices.Add("jarvis volume down")
 $choices.Add("jarvis mute")
 
 # Common conversational
+$choices.Add("jarvis show reminders")
+$choices.Add("jarvis show memories")
+$choices.Add("ultron show reminders")
+$choices.Add("ultron show memories")
 $choices.Add("yes")
 $choices.Add("no")
 $choices.Add("stop")

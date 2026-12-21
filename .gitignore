@@ -1,6 +1,7 @@
 node_modules/
 jarvis_config.json
 jarvis_emails.json
+jarvis_personal.json
 .env
 .env.*
 !.env.example
