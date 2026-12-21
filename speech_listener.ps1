@@ -11,6 +11,10 @@ $choices = New-Object System.Speech.Recognition.Choices
 # Core wake words
 $choices.Add("jarvis")
 $choices.Add("ultron")
+$choices.Add("jarvis stop")
+$choices.Add("ultron stop")
+$choices.Add("jarvis cancel")
+$choices.Add("ultron cancel")
 
 # Greetings
 $choices.Add("hey jarvis")

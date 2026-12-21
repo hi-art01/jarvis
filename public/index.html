@@ -136,7 +136,7 @@
         </div>
         <p class="text-[12px] text-slate-400 font-sans flex items-center gap-2 mt-0.5">
           <span id="statusIndicatorDot" class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span id="engineStatusTag" class="text-slate-300 font-medium">Connecting</span>
+          <button id="engineStatusTag" onclick="openSettingsModal()" class="text-slate-300 font-medium text-left hover:text-white hover:underline" title="Inference connection settings">Connecting</button>
           <span class="text-slate-600">•</span>
           <span id="micPermissionStatus" class="text-slate-400">Checking microphone</span>
         </p>
@@ -181,7 +181,7 @@
     <!-- Minimal Human-Centric Mic Pill Button -->
     <button onclick="handleMicClick()" id="micPillBtn" class="pointer-events-auto mt-4 px-5 py-2.5 rounded-full glass-card hover:bg-white/10 text-xs font-medium text-slate-200 flex items-center gap-2.5 transition-all hover:scale-105 active:scale-95 group shadow-lg">
       <span id="micPillDot" class="w-2.5 h-2.5 rounded-full bg-sky-400 group-hover:scale-110 transition-transform"></span>
-      <span id="micPillText">Enable microphone</span>
+      <span id="micPillText">Click to talk</span>
     </button>
 
     <!-- Real-time transcript feedback -->
@@ -514,11 +514,12 @@
             <div class="flex items-center gap-2">
               <textarea id="wsPromptInput" aria-label="Workspace message" rows="2" placeholder="Instruct agent to write, refactor, or debug code in this project..." onkeydown="handleWsInputKeyDown(event)"
                 class="flex-1 bg-black/80 border border-cyan-500/40 rounded-xl px-3 py-2 text-xs text-cyan-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 font-mono resize-none"></textarea>
-              <button onclick="sendWsMessage()" class="px-4 py-3 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-xl text-xs font-mono transition flex items-center gap-1 shadow-[0_0_15px_rgba(0,240,255,0.4)]">
+              <button id="wsSendBtn" onclick="sendWsMessage()" class="px-4 py-3 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-xl text-xs font-mono transition flex items-center gap-1 shadow-[0_0_15px_rgba(0,240,255,0.4)]">
                 <span>EXECUTE</span>
                 <i data-lucide="play" class="w-3.5 h-3.5 fill-black"></i>
               </button>
             </div>
+            <p id="wsChatStatus" class="text-xs text-slate-400 mt-2" role="status">Ready</p>
           </div>
         </div>
 
@@ -680,6 +681,26 @@
         <div id="providerOptions" class="space-y-3 text-xs font-mono"></div>
         </div>
 
+        <div class="p-3.5 rounded-xl bg-black/50 border border-slate-700 space-y-4 text-sm">
+          <h3 class="font-semibold text-slate-100">Local AI connections</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">Connect to an OpenAI-compatible server on this computer. Test the connection to discover available models.</p>
+          <div class="space-y-2">
+            <div class="flex justify-between items-center"><label for="janUrlInput" class="font-semibold text-cyan-200">Jan</label><button onclick="openLocalEngine('jan')" class="text-cyan-300 text-xs hover:underline">Open Jan</button></div>
+            <input id="janUrlInput" type="url" placeholder="http://127.0.0.1:1337/v1" class="w-full bg-black/60 border border-slate-700 rounded-lg px-3 py-2.5 text-cyan-100 text-sm" />
+            <label for="janKeyInput" class="block text-xs text-slate-300">Local API key (optional)</label>
+            <input id="janKeyInput" type="password" autocomplete="off" placeholder="Enter only if enabled in Jan" class="w-full bg-black/60 border border-slate-700 rounded-lg px-3 py-2 text-cyan-100 text-sm" />
+            <div class="flex flex-wrap items-center gap-2"><button id="janTestBtn" onclick="testLocalEngine('jan')" class="px-3 py-2 rounded-lg border border-cyan-500/40 text-cyan-200 text-xs hover:bg-cyan-950">Test connection</button><span id="janConnectionStatus" class="text-xs text-slate-400 break-words" role="status"></span></div>
+            <p class="text-xs text-slate-400">In Jan, select a model and start the Local API Server in Settings.</p>
+          </div>
+          <div class="space-y-2 border-t border-slate-800 pt-3">
+            <div class="flex justify-between items-center"><label for="ollamaUrlInput" class="font-semibold text-cyan-200">Ollama</label><button onclick="openLocalEngine('ollama')" class="text-cyan-300 text-xs hover:underline">Start Ollama</button></div>
+            <input id="ollamaUrlInput" type="url" placeholder="http://127.0.0.1:11434/v1" class="w-full bg-black/60 border border-slate-700 rounded-lg px-3 py-2.5 text-cyan-100 text-sm" />
+            <label for="ollamaKeyInput" class="block text-xs text-slate-300">Local API key (optional)</label>
+            <input id="ollamaKeyInput" type="password" autocomplete="off" placeholder="Optional for a protected local server" class="w-full bg-black/60 border border-slate-700 rounded-lg px-3 py-2 text-cyan-100 text-sm" />
+            <div class="flex flex-wrap items-center gap-2"><button id="ollamaTestBtn" onclick="testLocalEngine('ollama')" class="px-3 py-2 rounded-lg border border-cyan-500/40 text-cyan-200 text-xs hover:bg-cyan-950">Test connection</button><span id="ollamaConnectionStatus" class="text-xs text-slate-400 break-words" role="status"></span></div>
+          </div>
+        </div>
+
         <!-- Dedicated API Keys Section -->
         <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-xs font-mono">
           <div class="flex items-center justify-between text-cyan-300 font-bold border-b border-cyan-500/20 pb-2">
@@ -737,6 +758,15 @@
           </div>
         </div>
 
+        <div class="p-3.5 rounded-xl bg-black/50 border border-slate-700 space-y-3 text-sm">
+          <h3 class="font-semibold text-slate-100">Voice control</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">The Windows wake-word listener waits for Jarvis or Ultron. Pause it here, or use the microphone button to speak on demand.</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <button id="nativeListenerToggleBtn" onclick="toggleNativeListener()" disabled class="px-3 py-2 rounded-lg border border-cyan-500/40 text-cyan-200 text-xs hover:bg-cyan-950">Enable wake word</button>
+            <span id="nativeListenerStatus" class="text-xs text-slate-400" role="status">Checking listener</span>
+          </div>
+          <p class="text-xs text-slate-400">Say “Jarvis stop” to interrupt a reply.</p>
+        </div>
         <div class="p-3.5 rounded-xl bg-black/50 border border-cyan-500/30 space-y-3 text-sm">
           <h3 class="font-semibold text-cyan-200">Personal assistant</h3>
           <p class="text-xs text-slate-300 leading-relaxed">Saved preferences and reminders are stored on this computer. Local models can use them to personalize replies.</p>
@@ -1063,9 +1093,12 @@
       const tag = document.getElementById('topRightModelTag');
       if (tag) tag.innerText = model;
       const engineTag = document.getElementById('engineStatusTag');
-      if (engineTag) engineTag.innerText = provider + ' · ' + model;
       const dot = document.getElementById('statusIndicatorDot');
       const online = provider === 'ollama' || provider === 'jan' ? appState[provider]?.online : null;
+      if (engineTag) {
+        engineTag.textContent = provider + ' · ' + (model || 'Choose model') + (online === false ? ' · Offline' : '');
+        engineTag.title = online === false ? (appState[provider]?.error || 'Local inference server offline') + ' Open connection settings.' : 'Inference connection settings';
+      }
       if (dot) dot.className = 'inline-block w-2 h-2 rounded-full ' + (online === true ? 'bg-emerald-400' : online === false ? 'bg-amber-400' : 'bg-slate-400');
       const drawerText = document.getElementById('drawerEngineText');
       if (drawerText) drawerText.innerText = `${provider.toUpperCase()} (${model})`;
@@ -1081,181 +1114,203 @@
     // -------------------------------------------------------------
     let recognition = null;
     let synth = window.speechSynthesis;
-    let isRestarting = false;
     let micStream = null;
+    let microphoneRequest = null;
     let browserMicEnabled = false;
-
-    // Wake-state machine variables (fixes cutting off user mid-sentence)
+    let recognitionFailures = 0;
+    let restartVoiceTimer;
+    let wakeSilenceTimer;
     let isAwakeListening = false;
-    let wakeSilenceTimer = null;
-    let accumulatedUserPrompt = '';
+    let capturedFinal = '';
+    let capturedInterim = '';
 
-    async function ensureMicrophonePermission() {
-      try {
-        if (!micStream) {
-          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          console.log('[MIC] Hardware audio stream acquired.');
-          updateMicStatus('MIC LISTENING // 24/7 ACTIVE');
-        }
-        return true;
-      } catch (err) {
-        console.warn('[MIC] getUserMedia prompt status:', err.name);
-        updateMicStatus('MIC PERMISSION REQUIRED');
-        return false;
+    function updateMicStatus(text) {
+      document.getElementById('micPermissionStatus').textContent = text;
+    }
+
+    function updateIdleMic() {
+      if (appState.isSpeaking || isAwakeListening) return;
+      const button = document.getElementById('micPillBtn');
+      button.title = browserMicEnabled ? 'Pause browser microphone' : 'Click to speak a request';
+      button.setAttribute('aria-pressed', String(browserMicEnabled));
+      if (browserMicEnabled) {
+        updateMicStatus('Browser microphone active');
+        updatePillUI('Say Jarvis or Ultron · click to pause', true);
+      } else if (appState.nativeListener) {
+        updateMicStatus('Windows wake word active');
+        updatePillUI('Say Jarvis or Ultron · click to talk', true);
+      } else {
+        updateMicStatus('Microphone available on demand');
+        updatePillUI('Click to talk', false);
       }
     }
 
-    function updateMicStatus(statusText) {
-      const el = document.getElementById('micPermissionStatus');
-      if (el) el.innerText = statusText;
+    function updateNativeListener(data) {
+      appState.nativeListener = data.nativeListener === true;
+      appState.nativeListenerEnabled = data.nativeListenerEnabled === true;
+      appState.nativeListenerAvailable = data.nativeListenerAvailable === true;
+      const button = document.getElementById('nativeListenerToggleBtn');
+      button.disabled = !appState.nativeListenerAvailable;
+      button.textContent = appState.nativeListenerEnabled ? 'Pause wake word' : 'Enable wake word';
+      document.getElementById('nativeListenerStatus').textContent = !appState.nativeListenerAvailable ? 'Unavailable in this session' :
+        appState.nativeListener ? 'Listening on Windows' : appState.nativeListenerEnabled ? 'Starting or waiting for microphone' : 'Paused';
+      updateIdleMic();
+    }
+
+    async function toggleNativeListener() {
+      const button = document.getElementById('nativeListenerToggleBtn');
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/voice/listener', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !appState.nativeListenerEnabled })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to update wake word.');
+        updateNativeListener(data);
+      } catch (err) {
+        document.getElementById('nativeListenerStatus').textContent = err.message;
+        button.disabled = !appState.nativeListenerAvailable;
+      }
+    }
+
+    function resetVoiceCapture() {
+      clearTimeout(wakeSilenceTimer);
+      isAwakeListening = false;
+      capturedFinal = '';
+      capturedInterim = '';
+    }
+
+    function stopBrowserMic(message) {
+      browserMicEnabled = false;
+      clearTimeout(restartVoiceTimer);
+      resetVoiceCapture();
+      recognition?.abort();
+      micStream?.getTracks().forEach(track => track.stop());
+      micStream = null;
+      appState.micActive = false;
+      updateIdleMic();
+      if (message) updateMicStatus(message);
+    }
+
+    function wakePhrase(text) {
+      return text.trim().match(/^(?:(?:hey|hello|ok|yo|wake up|switch to|activate)\s+)?(jarvis|ultron)\b[\s,:-]*(.*)$/i);
+    }
+
+    function stopActiveWork() {
+      appState.chatAbort?.abort();
+      wsState.chatAbort?.abort();
+      resetVoiceCapture();
+      stopVoice();
+      updateIdleMic();
+    }
+
+    function beginCapture() {
+      resetVoiceCapture();
+      isAwakeListening = true;
+      updatePillUI('Listening · say your request', true);
+      wakeSilenceTimer = setTimeout(() => {
+        resetVoiceCapture();
+        updateIdleMic();
+      }, 6500);
+    }
+
+    function collectSpeech(final, interim) {
+      if (!capturedFinal) {
+        const wake = wakePhrase(final);
+        if (wake) final = wake[2];
+      }
+      if (final.trim()) capturedFinal = [capturedFinal, final.trim()].filter(Boolean).join(' ');
+      capturedInterim = interim.trim();
+      const text = [capturedFinal, capturedInterim].filter(Boolean).join(' ');
+      if (!text) return;
+      document.getElementById('heardTranscriptFeedback').textContent = text;
+      updatePillUI('Listening…', true);
+      clearTimeout(wakeSilenceTimer);
+      wakeSilenceTimer = setTimeout(() => {
+        resetVoiceCapture();
+        if (!appState.busy && !wsState.busy && !appState.isSpeaking) dispatchCommand(text);
+        else updateIdleMic();
+      }, 1900);
     }
 
     async function handleMicClick() {
-      console.log('[MIC] User clicked mic pill button.');
-      if (browserMicEnabled) { browserMicEnabled = false; recognition?.stop(); micStream?.getTracks().forEach(track => track.stop()); micStream = null; updateMicStatus('Browser microphone off'); updatePillUI('Enable microphone', false); return; }
-      browserMicEnabled = true;
-      const granted = await ensureMicrophonePermission();
-      if (granted) {
-        autoStartSpeechEngine();
-        updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
-        speakResponse('Microphone active. I am listening, sir.');
-      } else {
-        browserMicEnabled = false;
-        updatePillUI('CLICK TO GRANT MIC PERMISSION', false);
-      }
+      if (browserMicEnabled) { stopBrowserMic(); return; }
+      await startBrowserCapture();
     }
 
-    async function autoStartSpeechEngine() {
-      if (!browserMicEnabled) return;
+    async function startBrowserCapture() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        document.getElementById('micPillText').innerText = 'SPEECH API NOT SUPPORTED';
-        return;
+      if (!SpeechRecognition) { updateMicStatus('Speech recognition unavailable'); return; }
+      browserMicEnabled = true;
+      recognitionFailures = 0;
+      if (!micStream) {
+        try {
+          microphoneRequest ||= navigator.mediaDevices.getUserMedia({ audio: true });
+          const stream = await microphoneRequest;
+          if (!browserMicEnabled) { stream.getTracks().forEach(track => track.stop()); return; }
+          micStream = stream;
+        } catch {
+          stopBrowserMic('Microphone permission required');
+          return;
+        } finally { microphoneRequest = null; }
       }
-
-      const hasMic = await ensureMicrophonePermission();
-
-      if (!hasMic) return;
+      beginCapture();
       if (!recognition) {
         recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
         recognition.lang = 'en-US';
-
         recognition.onstart = () => {
+          if (!browserMicEnabled) { recognition.abort(); return; }
           appState.micActive = true;
-          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+          updateMicStatus('Browser microphone active');
+          if (!isAwakeListening) updateIdleMic();
         };
-
-        recognition.onresult = (event) => {
-          if (appState.isSpeaking || appState.busy) return;
-
-          let interim = '';
-          let final = '';
-
+        recognition.onresult = event => {
+          if (!browserMicEnabled) return;
+          let final = '', interim = '';
           for (let i = event.resultIndex; i < event.results.length; i++) {
-            const trans = event.results[i][0].transcript;
-            if (event.results[i].isFinal) final += trans;
-            else interim += trans;
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) final += ' ' + transcript;
+            else interim += ' ' + transcript;
           }
-
-          const heardAll = (final || interim).toLowerCase().trim();
-          if (heardAll) {
-            document.getElementById('heardTranscriptFeedback').innerText = `HEARD: "${heardAll}"`;
-          }
-
-          // Case 1: Already awake and capturing user's spoken sentence
-          if (isAwakeListening) {
-            if (heardAll.length > 0) {
-              accumulatedUserPrompt = heardAll;
-              updatePillUI(`CAPTURING: "${heardAll.slice(0, 32)}..."`, true);
-
-              // Reset silence timer on every new speech chunk
-              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
-              wakeSilenceTimer = setTimeout(() => {
-                isAwakeListening = false;
-                const cmdToSend = accumulatedUserPrompt.trim();
-                accumulatedUserPrompt = '';
-                if (cmdToSend.length > 1) {
-                  updatePillUI('PROCESSING COMMAND...', true);
-                  dispatchCommand(cmdToSend);
-                } else {
-                  updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
-                }
-              }, 2200); // 2.2 seconds of silence before dispatching
-            }
-            return;
-          }
-
-          // Case 2: Wake Word Detection
-          const isJarvis = /\bjarvis\b/.test(heardAll);
-          const isUltron = /\bultron\b/.test(heardAll);
-
-          if (isJarvis || isUltron) {
-            const targetPersona = isUltron ? 'ultron' : 'jarvis';
-            if (activePersona !== targetPersona) setPersona(targetPersona);
-
-            const trigger = isUltron ? 'ultron' : 'jarvis';
-            const splitIndex = heardAll.indexOf(trigger);
-            const userCommand = splitIndex >= 0 ? heardAll.slice(splitIndex + trigger.length).trim() : '';
-
-            updatePillUI(`WOKE UP: "${targetPersona.toUpperCase()}"`, true);
-            targetAudioScale = 1.45;
-
-            // If user spoke the entire prompt in one sentence ("Jarvis compare prices of RTX 4070")
-            if (userCommand.length > 5) {
-              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
-              wakeSilenceTimer = setTimeout(() => {
-                dispatchCommand(userCommand);
-              }, 1800);
-            } else {
-              // User said just the wake word alone ("Jarvis" or "Ultron")
-              // Enter awake listening mode WITHOUT cutting them off!
-              isAwakeListening = true;
-              accumulatedUserPrompt = '';
-              updatePillUI(`AWAKE // STATE YOUR PROMPT...`, true);
-
-              if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
-              wakeSilenceTimer = setTimeout(() => {
-                if (isAwakeListening && !accumulatedUserPrompt) {
-                  isAwakeListening = false;
-                  updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
-                }
-              }, 6000); // Wait up to 6 seconds for the user to start speaking their request
-            }
+          recognitionFailures = 0;
+          const wake = wakePhrase(final);
+          if (wake && /^(?:stop|cancel)[.!?]?$/i.test(wake[2].trim())) { stopActiveWork(); return; }
+          if (appState.isSpeaking || appState.busy || wsState.busy) return;
+          if (isAwakeListening) { collectSpeech(final, interim); return; }
+          if (wake) {
+            setPersona(wake[1].toLowerCase());
+            beginCapture();
+            collectSpeech(wake[2], interim);
           }
         };
-
-        recognition.onerror = (e) => {
-          console.warn('[RECOGNITION ERROR]:', e.error);
-          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-            browserMicEnabled = false;
-            updateMicStatus('Microphone permission blocked');
-            updatePillUI('MIC BLOCKED // CLICK TO UNBLOCK', false);
+        recognition.onerror = event => {
+          if (!browserMicEnabled) return;
+          if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(event.error)) {
+            stopBrowserMic('Microphone unavailable: ' + event.error);
+          } else if (!['aborted', 'no-speech'].includes(event.error) && ++recognitionFailures >= 3) {
+            stopBrowserMic('Speech recognition interrupted · click to try again');
           }
         };
-
         recognition.onend = () => {
           appState.micActive = false;
-          if (browserMicEnabled && !isRestarting) {
-            isRestarting = true;
-            setTimeout(() => {
-              try {
-                if (browserMicEnabled) recognition.start();
-              } catch (err) {}
-              isRestarting = false;
-            }, 300);
+          if (browserMicEnabled) {
+            clearTimeout(restartVoiceTimer);
+            restartVoiceTimer = setTimeout(() => {
+              if (browserMicEnabled) {
+                try { recognition.start(); } catch { stopBrowserMic('Click to resume microphone'); }
+              }
+            }, recognitionFailures ? 1500 : 500);
           }
         };
       }
-
-      try {
-        recognition.start();
-        appState.micActive = true;
-      } catch (e) {}
+      if (!appState.micActive) {
+        clearTimeout(restartVoiceTimer);
+        try { recognition.start(); } catch {}
+      }
     }
-
-    // Browser recognition begins from an explicit microphone interaction or native wake word.
 
     function updatePillUI(text, activePulse) {
       document.getElementById('micPillText').innerText = text;
@@ -1277,6 +1332,7 @@
     let speechAbort = null;
     let audioUrl = null;
     let subtitleTrackingInterval = null;
+    let fallbackGeneration = -1;
 
     function renderDynamicSubtitles(fullText, wordsSpokenCount, totalWords) {
       const subContent = document.getElementById('speechSubtitlesContent');
@@ -1308,6 +1364,7 @@
       appState.isSpeaking = false;
       targetAudioScale = 1.0;
       document.getElementById('speechSubtitles').classList.add('opacity-0');
+      updateIdleMic();
     }
 
     function updateVoiceButton() {
@@ -1383,7 +1440,7 @@
           appState.isSpeaking = false;
           targetAudioScale = 1.0;
           if (sub) sub.classList.add('opacity-0');
-          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+          updateIdleMic();
           currentAudio = null;
           if (audioUrl) URL.revokeObjectURL(audioUrl);
           audioUrl = null;
@@ -1409,9 +1466,13 @@
     }
 
     function fallbackSpeechSynth(text) {
+      const generation = speechGeneration;
+      if (fallbackGeneration === generation) return;
+      fallbackGeneration = generation;
+      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+      if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
       if (!appState.voiceEnabled || !window.speechSynthesis) {
-        appState.isSpeaking = false;
-        targetAudioScale = 1.0;
+        stopVoice();
         return;
       }
       try {
@@ -1424,6 +1485,7 @@
         let wordsIndex = 0;
 
         utterance.onboundary = (event) => {
+          if (generation !== speechGeneration) return;
           if (event.name === 'word') {
             wordsIndex++;
             renderDynamicSubtitles(text, wordsIndex, totalWords);
@@ -1431,20 +1493,19 @@
         };
 
         utterance.onend = () => {
+          if (generation !== speechGeneration) return;
           appState.isSpeaking = false;
           targetAudioScale = 1.0;
           const sub = document.getElementById('speechSubtitles');
           if (sub) sub.classList.add('opacity-0');
-          updatePillUI('LISTENING FOR "JARVIS" OR "ULTRON"...', true);
+          updateIdleMic();
         };
         utterance.onerror = () => {
-          appState.isSpeaking = false;
-          targetAudioScale = 1.0;
+          if (generation === speechGeneration) stopVoice();
         };
         window.speechSynthesis.speak(utterance);
       } catch (e) {
-        appState.isSpeaking = false;
-        targetAudioScale = 1.0;
+        if (generation === speechGeneration) stopVoice();
       }
     }
 
@@ -1459,7 +1520,7 @@
       try {
         const saved = JSON.parse(localStorage.getItem('jarvis.conversation') || '[]');
         appState.chatHistory = Array.isArray(saved) ? saved.filter(m => ['user', 'assistant'].includes(m.role) && typeof m.content === 'string').slice(-100) : [];
-        appState.chatHistory.forEach(m => appendChatMessage(m.role, m.displayContent || m.content, m.persona));
+        appState.chatHistory.forEach(m => appendChatMessage(m.role, m.displayContent || m.content, m.persona, m.interrupted === true));
       } catch {}
     }
 
@@ -1476,32 +1537,104 @@
     function setChatBusy(busy, text = 'Ready') {
       appState.busy = busy;
       document.getElementById('chatStatus').textContent = text;
-      ['bottomSendBtn', 'drawerSendBtn', 'newChatBtn'].forEach(id => document.getElementById(id).disabled = busy);
+      document.getElementById('bottomSendBtn').textContent = busy ? 'Stop' : 'Ask';
+      document.getElementById('drawerSendBtn').textContent = busy ? 'Stop' : 'Send';
+      document.getElementById('newChatBtn').disabled = busy;
+    }
+
+    async function requestChat(payload, signal, onEvent) {
+      const response = await fetch('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ ...payload, stream: true })
+      });
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/x-ndjson')) {
+        const data = await response.json();
+        if (!response.ok || !data.message?.content) throw new Error(data.error || 'No response received.');
+        return data;
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '', result;
+      function consume(line) {
+        if (!line.trim()) return;
+        const event = JSON.parse(line);
+        if (event.type === 'done') result = event.data;
+        else if (event.type === 'error') throw new Error(event.error);
+        else onEvent(event);
+      }
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          lines.forEach(consume);
+        }
+        consume(buffer + decoder.decode());
+      } finally { reader.releaseLock(); }
+      if (!result?.message?.content) throw new Error('The response was interrupted. Try again.');
+      return result;
+    }
+
+    function liveReply(createMessage, setStatus) {
+      let draft, text = '';
+      return {
+        handle(event) {
+          if (event.type === 'status') { setStatus(event.text); return; }
+          if (event.type === 'reset') {
+            draft?.remove();
+            draft = null;
+            text = '';
+            return;
+          }
+          if (event.type !== 'delta') return;
+          if (!draft) {
+            draft = createMessage('');
+            draft.setAttribute('aria-live', 'off');
+            draft.querySelector('button')?.remove();
+          }
+          const parent = draft.parentElement;
+          const follow = parent.scrollHeight - parent.scrollTop - parent.clientHeight < 80;
+          text += event.text;
+          const content = draft.querySelector('.message-content');
+          content.textContent = text;
+          content.style.whiteSpace = 'pre-wrap';
+          if (follow) parent.scrollTop = parent.scrollHeight;
+          setStatus('Responding');
+        },
+        remove() { draft?.remove(); return text; }
+      };
+    }
+
+    function completedHistory(history, current) {
+      return history.filter(message => message === current || (!message.pending && !message.interrupted)).slice(-24);
     }
 
     async function dispatchCommand(promptText, displayText = promptText) {
       if (!promptText || appState.busy) return;
       const persona = activePersona;
       const engine = getPersonaEngine(persona);
+      resetVoiceCapture();
+      stopVoice();
       document.getElementById('hudDeck').classList.remove('translate-x-full');
       switchDeckTab('chat');
       document.getElementById('toolExecutionCard').classList.add('hidden');
       appendChatMessage('user', displayText);
       const command = promptText.replace(/^(?:hey\s+)?(?:jarvis|ultron)[,:\s]+/i, '');
       const personalInput = /^(?:remember |forget (?:memory |that )|remind me\b|(?:complete|remove|cancel) reminder )/i.test(command);
-      const userMessage = { role: 'user', content: promptText, displayContent: displayText !== promptText ? displayText : undefined, localOnly: personalInput };
+      const userMessage = { role: 'user', content: promptText, displayContent: displayText !== promptText ? displayText : undefined, localOnly: personalInput, pending: true };
       appState.chatHistory.push(userMessage);
       saveConversation();
       setChatBusy(true, 'Working · ' + engine.model);
       targetAudioScale = 1.35;
+      const controller = new AbortController();
+      appState.chatAbort = controller;
+      const live = liveReply(text => appendChatMessage('assistant', text, persona), text => document.getElementById('chatStatus').textContent = text);
 
       try {
-        const response = await fetch('/api/chat', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: appState.chatHistory.slice(-24), provider: engine.provider, model: engine.model, persona })
-        });
-        const data = await response.json();
-        if (!response.ok || !data.message?.content) throw new Error(data.error || 'No response received.');
+        const data = await requestChat({ messages: completedHistory(appState.chatHistory, userMessage), provider: engine.provider, model: engine.model, persona }, controller.signal, live.handle);
+        live.remove();
         const reply = data.message.content;
 
         if (data.toolExecution) {
@@ -1511,15 +1644,28 @@
           else if (data.toolExecution.name === 'email_assistant') renderEmailsList(data.toolExecution.result);
         }
         appendChatMessage('assistant', reply, persona);
+        userMessage.pending = false;
         if (data.localOnly) userMessage.localOnly = true;
         appState.chatHistory.push({ role: 'assistant', content: reply, persona, localOnly: data.localOnly === true });
         saveConversation();
         setChatBusy(false, 'Ready');
         if (appState.voiceEnabled) speakResponse(data.localOnly ? 'Your personal information is updated. Check the activity deck for details.' : reply);
       } catch (err) {
-        appendChatMessage('system', err.message || 'Connection interrupted. Try again.');
-        setChatBusy(false, 'Request failed · try again');
+        const partial = live.remove().trim();
+        userMessage.pending = false;
+        userMessage.interrupted = true;
+        if (partial) {
+          appendChatMessage('assistant', partial, persona, true);
+          appState.chatHistory.push({ role: 'assistant', content: partial, persona, interrupted: true, localOnly: true });
+        }
+        const cancelled = controller.signal.aborted;
+        if (!cancelled) appendChatMessage('system', err.message || 'Connection interrupted. Try again.');
+        const input = document.getElementById('drawerPromptInput');
+        if (!input.value && displayText === promptText) input.value = promptText;
+        saveConversation();
+        setChatBusy(false, cancelled ? 'Stopped' : 'Request failed · try again');
       } finally {
+        appState.chatAbort = null;
         targetAudioScale = 1.0;
       }
     }
@@ -1699,10 +1845,11 @@
 
     // Chat Message Helpers
     function handleDrawerKeyDown(e) {
-      if (e.key === 'Enter') sendChatMessageFromDrawer();
+      if (e.key === 'Enter' && !appState.busy) sendChatMessageFromDrawer();
     }
 
     function sendChatMessageFromDrawer() {
+      if (appState.busy) { appState.chatAbort?.abort(); return; }
       const input = document.getElementById('drawerPromptInput');
       const val = input.value.trim();
       if (!val || appState.busy) return;
@@ -1711,10 +1858,11 @@
     }
 
     function handleBottomInputKeyDown(e) {
-      if (e.key === 'Enter') sendBottomInput();
+      if (e.key === 'Enter' && !appState.busy) sendBottomInput();
     }
 
     function sendBottomInput() {
+      if (appState.busy) { appState.chatAbort?.abort(); return; }
       const input = document.getElementById('bottomQuickInput');
       const val = input.value.trim();
       if (!val || appState.busy) return;
@@ -1738,7 +1886,7 @@
       });
     }
 
-    function appendChatMessage(role, text, persona = activePersona) {
+    function appendChatMessage(role, text, persona = activePersona, interrupted = false) {
       const stream = document.getElementById('chatStream');
       document.getElementById('chatWelcome').hidden = true;
       const div = document.createElement('div');
@@ -1748,7 +1896,7 @@
           'bg-red-950/30 border-red-500/40 text-red-200' : 'border-slate-700 bg-black/30 text-slate-100 mr-3');
       const heading = document.createElement('div');
       heading.className = 'flex items-center justify-between gap-2 text-xs font-semibold text-cyan-300 mb-2';
-      heading.textContent = label;
+      heading.textContent = label + (interrupted && role === 'assistant' ? ' · Interrupted' : '');
       if (role === 'assistant') {
         const copy = document.createElement('button');
         copy.className = 'text-slate-400 hover:text-white text-xs font-normal';
@@ -1765,6 +1913,7 @@
       div.append(heading, content);
       stream.append(div);
       stream.scrollTop = stream.scrollHeight;
+      return div;
     }
 
     function sourceLink(result) {
@@ -1838,6 +1987,7 @@
 
     // Per-Persona Model Dropdown Population
     function getModelsForProvider(prov) {
+      if (appState.testedModels?.[prov]?.length) return appState.testedModels[prov];
       if (prov === 'jan') {
         return (appState.jan && appState.jan.models && appState.jan.models.length > 0)
           ? appState.jan.models
@@ -1884,6 +2034,14 @@
     // Settings Modal
     function openSettingsModal() {
       document.getElementById('settingsModal').classList.remove('hidden');
+      appState.testedModels = {};
+      for (const provider of ['jan', 'ollama']) {
+        document.getElementById(provider + 'UrlInput').value = appState.config?.[provider + 'Url'] || ('http://127.0.0.1:' + (provider === 'jan' ? '1337' : '11434') + '/v1');
+        const key = document.getElementById(provider + 'KeyInput');
+        key.value = '';
+        key.placeholder = appState.config?.keys?.[provider] ? 'Key saved · enter to replace' : 'Optional local API key';
+        showEngineConnection(provider, appState[provider]);
+      }
       document.getElementById('personalContextInCloud').checked = appState.config?.personalContextInCloud === true;
       updateNotificationPermission();
 
@@ -2002,6 +2160,65 @@
 
     function closeSettingsModal() {
       document.getElementById('settingsModal').classList.add('hidden');
+      appState.testedModels = {};
+    }
+
+    function showEngineConnection(provider, result) {
+      const status = document.getElementById(provider + 'ConnectionStatus');
+      status.textContent = result?.online ? 'Connected · ' + result.models.length + (result.models.length === 1 ? ' model available' : ' models available') : (result?.error || 'Connection not checked');
+      status.className = 'text-xs break-words ' + (result?.online ? 'text-emerald-300' : 'text-slate-300');
+    }
+
+    async function testLocalEngine(provider) {
+      const btn = document.getElementById(provider + 'TestBtn');
+      btn.disabled = true;
+      const status = document.getElementById(provider + 'ConnectionStatus');
+      status.textContent = 'Connecting…';
+      try {
+        const response = await fetch('/api/engines/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider,
+          url: document.getElementById(provider + 'UrlInput').value.trim(), key: document.getElementById(provider + 'KeyInput').value.trim() }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Connection test failed.');
+        showEngineConnection(provider, data);
+        if (data.online) {
+          appState.testedModels ||= {};
+          appState.testedModels[provider] = data.models;
+          if (appState.selectedTab === provider) document.getElementById('modelSuggestions').replaceChildren(...data.models.map(model => new Option(model, model)));
+          for (const persona of ['jarvis', 'ultron']) {
+            const prov = document.getElementById(persona + 'ProviderSelect');
+            const model = document.getElementById(persona + 'ModelSelect');
+            if (prov.value === provider) populatePersonaModelDropdown(prov.id, model.id, prov.value, model.value);
+          }
+        }
+      } catch (err) { status.textContent = err.message; }
+      finally { btn.disabled = false; }
+    }
+
+    async function openLocalEngine(provider) {
+      const status = document.getElementById(provider + 'ConnectionStatus');
+      status.textContent = 'Opening…';
+      try {
+        const response = await fetch('/api/engines/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider }) });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Unable to open the engine.');
+        status.textContent = provider === 'jan' ? 'Jan opened. Start its Local API Server and test the connection.' : data.message;
+      } catch (err) { status.textContent = err.message; }
+    }
+
+    async function refreshEngineStatus() {
+      if (appState.refreshingEngines) return;
+      appState.refreshingEngines = true;
+      try {
+        const response = await fetch('/api/engines');
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const provider of ['jan', 'ollama']) {
+          const previous = appState[provider];
+          appState[provider] = { ...data[provider], models: data[provider].online ? data[provider].models : previous?.models || [] };
+        }
+        updateHudForPersona(activePersona);
+      } catch (err) { console.warn('Connection check failed:', err.message); }
+      finally { appState.refreshingEngines = false; }
     }
 
     // Dismiss modal on ESC key
@@ -2054,6 +2271,7 @@
       if (!model) { alert('Enter a model ID.'); return; }
       const payload = {
         activeProvider: appState.selectedTab, activeModel: model,
+        janUrl: document.getElementById('janUrlInput').value.trim(), ollamaUrl: document.getElementById('ollamaUrlInput').value.trim(),
         personalContextInCloud: document.getElementById('personalContextInCloud').checked,
         jarvisProvider: document.getElementById('jarvisProviderSelect').value || null,
         jarvisModel: document.getElementById('jarvisModelSelect').value || null,
@@ -2061,7 +2279,7 @@
         ultronModel: document.getElementById('ultronModelSelect').value || null,
         keys: {}
       };
-      const inputs = { openai: 'globalOpenaiKeyInput', groq: 'globalGroqKeyInput', gemini: 'globalGeminiKeyInput' };
+      const inputs = { openai: 'globalOpenaiKeyInput', groq: 'globalGroqKeyInput', gemini: 'globalGeminiKeyInput', jan: 'janKeyInput', ollama: 'ollamaKeyInput' };
       for (const [key, id] of Object.entries(inputs)) {
         const value = document.getElementById(id).value.trim();
         if (value) payload.keys[key] = value;
@@ -2078,6 +2296,7 @@
         Object.values(inputs).forEach(id => document.getElementById(id).value = '');
         updateHudForPersona(activePersona);
         closeSettingsModal();
+        refreshEngineStatus();
       } catch (err) { alert(err.message); }
     }
 
@@ -2135,52 +2354,24 @@
       ws.onopen = () => {
         console.log('[NATIVE WS] Connected to Hardware Mic Bridge.');
         updateMicStatus('Voice bridge connected');
+        claimVoiceFocus();
       };
 
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
           if (data.type === 'REMINDER_DUE') { deliverReminder(data.reminder); return; }
-          if (data.type === 'STATUS') { updateMicStatus(data.message === 'NATIVE_MIC_ACTIVE' ? 'Native microphone active' : 'Native microphone unavailable'); return; }
-          if (data.type === 'VOICE_HEARD' && !appState.isSpeaking && !appState.busy) {
-            const rawText = (data.text || '').toLowerCase().trim();
-            console.log('[WS VOICE HEARD]:', rawText);
-            document.getElementById('heardTranscriptFeedback').innerText = `HARDWARE MIC: "${rawText}"`;
-
-            const isJarvis = rawText.includes('jarvis') || rawText.includes('service') || rawText.includes('travis');
-            const isUltron = rawText.includes('ultron') || rawText.includes('ultra');
-
-            if (isJarvis || isUltron) {
-              const targetPersona = isUltron ? 'ultron' : 'jarvis';
-              if (activePersona !== targetPersona) setPersona(targetPersona);
-
-              const trigger = isUltron ? 'ultron' : 'jarvis';
-              const idx = rawText.indexOf(trigger);
-              const command = idx >= 0 ? rawText.slice(idx + trigger.length).trim() : '';
-
-              updatePillUI(`WOKE UP: "${targetPersona.toUpperCase()}"`, true);
-              targetAudioScale = 1.45;
-
-              // If hardware mic captured full phrase ("jarvis check my projects")
-              if (command.length > 3) {
-                dispatchCommand(command);
-              } else {
-                // Ensure browser Web Speech recognition is also awake and capturing
-                browserMicEnabled = true;
-                autoStartSpeechEngine();
-                isAwakeListening = true;
-                accumulatedUserPrompt = '';
-                updatePillUI(`AWAKE // STATE YOUR PROMPT...`, true);
-
-                if (wakeSilenceTimer) clearTimeout(wakeSilenceTimer);
-                wakeSilenceTimer = setTimeout(() => {
-                  if (isAwakeListening && !accumulatedUserPrompt) {
-                    isAwakeListening = false;
-                    updatePillUI('MIC ONLINE // SAY "JARVIS" OR "ULTRON"', true);
-                  }
-                }, 7000);
-              }
-            }
+          if (data.type === 'STATUS') { updateNativeListener(data); return; }
+          if (data.type === 'VOICE_HEARD') {
+            const wake = wakePhrase(data.text || '');
+            if (!wake) return;
+            const command = wake[2].trim();
+            if (/^(?:stop|cancel)[.!?]?$/i.test(command)) { stopActiveWork(); return; }
+            if (appState.isSpeaking || appState.busy || wsState.busy) return;
+            setPersona(wake[1].toLowerCase());
+            document.getElementById('heardTranscriptFeedback').textContent = data.text;
+            if (command) dispatchCommand(command);
+            else if (!isAwakeListening) startBrowserCapture();
           }
         } catch (e) {
           console.error('WS parse error:', e);
@@ -2189,9 +2380,16 @@
 
       ws.onclose = () => {
         console.warn('[NATIVE WS] Disconnected. Reconnecting in 2s...');
+        appState.nativeListener = false;
+        updateIdleMic();
         setTimeout(connectNativeVoiceSocket, 2000);
       };
     }
+
+    function claimVoiceFocus() {
+      if (!document.hidden && document.hasFocus() && ws?.readyState === WebSocket.OPEN) ws.send('VOICE_FOCUS');
+    }
+    window.addEventListener('focus', claimVoiceFocus);
 
     // -------------------------------------------------------------
     // FULL AGENT WORKSPACE (MISSION CONTROL & PROJECT CODE INTEGRATION)
@@ -2462,49 +2660,61 @@
     }
 
     function handleWsInputKeyDown(e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.key === 'Enter' && !e.shiftKey && !wsState.busy) {
         e.preventDefault();
         sendWsMessage();
       }
     }
 
     async function sendWsMessage() {
+      if (wsState.busy) { wsState.chatAbort?.abort(); return; }
       const inEl = document.getElementById('wsPromptInput');
       const text = inEl.value.trim();
       if (!text || wsState.busy) return;
       wsState.busy = true;
+      stopVoice();
+      document.getElementById('wsSendBtn').querySelector('span').textContent = 'STOP';
+      document.getElementById('wsChatStatus').textContent = 'Connecting';
       inEl.value = '';
 
       appendWsChatMessage('user', text);
-      const userMessage = { role: 'user', content: text };
+      const userMessage = { role: 'user', content: text, pending: true };
       wsState.chatHistory.push(userMessage);
 
       const payload = {
-        messages: wsState.chatHistory,
+        messages: completedHistory(wsState.chatHistory, userMessage),
         provider: wsState.engine,
         model: wsState.model,
         persona: activePersona,
         activeSkillId: wsState.activeSkill,
         activeProjectContext: wsState.selectedProject ? { projectName: wsState.selectedProject, filePath: wsState.selectedFile?.revision ? wsState.selectedFile.filePath : null } : null
       };
+      const controller = new AbortController();
+      wsState.chatAbort = controller;
+      const live = liveReply(text => appendWsChatMessage('assistant', text), text => document.getElementById('wsChatStatus').textContent = text);
 
       try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (!res.ok || !data.message?.content) throw new Error(data.error || 'No response received.');
+        const data = await requestChat(payload, controller.signal, live.handle);
+        live.remove();
         const reply = data.message.content;
         appendWsChatMessage('assistant', reply);
+        userMessage.pending = false;
         if (data.localOnly) userMessage.localOnly = true;
         wsState.chatHistory.push({ role: 'assistant', content: reply, localOnly: data.localOnly === true });
+        document.getElementById('wsChatStatus').textContent = 'Ready';
         speakResponse(data.localOnly ? 'Your personal information is updated.' : reply);
       } catch (err) {
-        appendWsChatMessage('assistant', 'Execution error: ' + err.message);
+        const partial = live.remove().trim();
+        userMessage.pending = false;
+        userMessage.interrupted = true;
+        if (partial) appendWsChatMessage('assistant', partial);
+        if (!controller.signal.aborted) appendWsChatMessage('assistant', 'Request failed: ' + err.message);
+        if (!inEl.value) inEl.value = text;
+        document.getElementById('wsChatStatus').textContent = controller.signal.aborted ? 'Stopped' : 'Request failed · try again';
       } finally {
         wsState.busy = false;
+        wsState.chatAbort = null;
+        document.getElementById('wsSendBtn').querySelector('span').textContent = 'EXECUTE';
       }
     }
 
@@ -2530,6 +2740,7 @@
       div.append(content);
       stream.appendChild(div);
       stream.scrollTop = stream.scrollHeight;
+      return div;
     }
 
     // Startup & Immediate Initialization
@@ -2541,6 +2752,8 @@
       restoreConversation();
       updateVoiceButton();
       connectNativeVoiceSocket();
+      setInterval(() => { if (!document.hidden) refreshEngineStatus(); }, 20000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshEngineStatus(); });
       fetch('/api/status')
         .then(r => r.json())
         .then(data => {
@@ -2548,8 +2761,7 @@
             appState.config = data.config;
             appState.jan = data.jan;
             appState.ollama = data.ollama;
-            if (data.nativeListener) { updateMicStatus('Native microphone active'); updatePillUI('Say Jarvis or Ultron', true); }
-            else updateMicStatus('Microphone available on demand');
+            updateNativeListener(data);
             if (data.config) {
               appState.activeProvider = data.config.activeProvider;
               appState.activeModel = data.config.activeModel;

@@ -11,6 +11,7 @@ const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const { projectDirectory, projectFile, readFile, listFiles, saveFile } = require('./project-files');
 const { createPersonalStore, parseReminder } = require('./personal-store');
+const { readModelMessage } = require('./model-stream');
 
 
 const app = express();
@@ -21,6 +22,7 @@ function localRequest(req) {
     (!req.headers.origin || req.headers.origin === 'http://' + host);
 }
 const wss = new WebSocket.Server({ server, verifyClient: ({ req }) => localRequest(req) });
+let voiceClient = null;
 
 const PORT = process.env.PORT || 3030;
 const USER_HOME = process.env.USERPROFILE || os.homedir();
@@ -100,7 +102,7 @@ function saveEmails(emails) {
 }
 
 // Configuration Store
-const CONFIG_FILE = path.join(__dirname, 'jarvis_config.json');
+const CONFIG_FILE = process.env.JARVIS_CONFIG_FILE || path.join(__dirname, 'jarvis_config.json');
 let config = {
   activeProvider: 'ollama',
   activeModel: 'llama3.2:3b',
@@ -110,9 +112,11 @@ let config = {
   ultronProvider: null,
   ultronModel: null,
   personalContextInCloud: false,
-  janUrl: 'http://localhost:1337/v1',
-  ollamaUrl: 'http://localhost:11434/v1',
+  janUrl: 'http://127.0.0.1:1337/v1',
+  ollamaUrl: 'http://127.0.0.1:11434/v1',
   keys: {
+    jan: '',
+    ollama: '',
     openai: '',
     anthropic: '',
     gemini: '',
@@ -120,6 +124,7 @@ let config = {
   },
   voice: {
     enabled: true,
+    nativeEnabled: true,
     rate: 1.0,
     pitch: 1.0,
     voiceURI: ''
@@ -163,8 +168,24 @@ function broadcast(data) {
 // -------------------------------------------------------------
 let speechProcess = null;
 let nativeListenerOnline = false;
+const nativeListenerAvailable = process.platform === 'win32' && process.env.JARVIS_NATIVE_VOICE !== '0';
+let nativeListenerEnabled = nativeListenerAvailable && config.voice.nativeEnabled !== false;
+let nativeRestartTimer;
+
+function nativeStatus() {
+  return { type: 'STATUS', message: nativeListenerOnline ? 'NATIVE_MIC_ACTIVE' : 'NATIVE_MIC_UNAVAILABLE',
+    nativeListener: nativeListenerOnline, nativeListenerEnabled, nativeListenerAvailable };
+}
+
+function stopNativeVoiceBridge() {
+  clearTimeout(nativeRestartTimer);
+  speechProcess?.kill();
+  nativeListenerOnline = false;
+  broadcast(nativeStatus());
+}
 
 function startNativeVoiceBridge() {
+  if (!nativeListenerEnabled || speechProcess) return;
   const scriptPath = path.join(__dirname, 'speech_listener.ps1');
   if (!fs.existsSync(scriptPath)) {
     console.warn('[VOICE BRIDGE] speech_listener.ps1 not found.');
@@ -172,38 +193,52 @@ function startNativeVoiceBridge() {
   }
 
   console.log('[VOICE BRIDGE] Starting Windows Native Speech Listener...');
-  speechProcess = spawn('powershell.exe', [
+  const child = spawn('powershell.exe', [
     '-NoProfile',
     '-ExecutionPolicy', 'Bypass',
     '-File', scriptPath
   ], { windowsHide: true });
+  speechProcess = child;
 
-  require('node:readline').createInterface({ input: speechProcess.stdout }).on('line', line => {
+  require('node:readline').createInterface({ input: child.stdout }).on('line', line => {
+    if (!nativeListenerEnabled || speechProcess !== child) return;
     const trimmed = line.trim();
     if (trimmed.startsWith('HEARD:')) {
       const transcript = trimmed.replace('HEARD:', '').trim();
-      if (transcript) broadcast({ type: 'VOICE_HEARD', text: transcript });
+      if (transcript && voiceClient?.readyState === WebSocket.OPEN) voiceClient.send(JSON.stringify({ type: 'VOICE_HEARD', text: transcript }));
     } else if (trimmed.includes('NATIVE_LISTENER_ONLINE')) {
       nativeListenerOnline = true;
       console.log('[VOICE BRIDGE] Native microphone is active.');
-      broadcast({ type: 'STATUS', message: 'NATIVE_MIC_ACTIVE' });
+      broadcast(nativeStatus());
     }
   });
-  speechProcess.on('error', err => console.warn('[VOICE BRIDGE]', err.message));
+  child.on('error', err => console.warn('[VOICE BRIDGE]', err.message));
 
-  speechProcess.stderr.on('data', (err) => {
+  child.stderr.on('data', (err) => {
     const msg = err.toString().trim();
     if (msg) console.warn('[VOICE BRIDGE ERR]:', msg);
   });
 
-  speechProcess.on('exit', (code) => {
+  child.on('close', (code) => {
+    if (speechProcess !== child) return;
+    speechProcess = null;
     nativeListenerOnline = false;
-    broadcast({ type: 'STATUS', message: 'NATIVE_MIC_UNAVAILABLE' });
-    console.log(`[VOICE BRIDGE] Process exited (code ${code}). Restarting in 3s...`);
-    setTimeout(startNativeVoiceBridge, 3000);
+    broadcast(nativeStatus());
+    if (nativeListenerEnabled) {
+      console.log(`[VOICE BRIDGE] Process exited (code ${code}). Restarting in 3s...`);
+      nativeRestartTimer = setTimeout(startNativeVoiceBridge, 3000);
+      nativeRestartTimer.unref();
+    }
   });
 }
-wss.on('connection', client => client.send(JSON.stringify({ type: 'STATUS', message: nativeListenerOnline ? 'NATIVE_MIC_ACTIVE' : 'NATIVE_MIC_UNAVAILABLE' })));
+wss.on('connection', client => {
+  if (!voiceClient || voiceClient.readyState !== WebSocket.OPEN) voiceClient = client;
+  client.send(JSON.stringify(nativeStatus()));
+  client.on('message', data => { if (data.toString() === 'VOICE_FOCUS') voiceClient = client; });
+  client.on('close', () => {
+    if (voiceClient === client) voiceClient = [...wss.clients].find(other => other.readyState === WebSocket.OPEN) || null;
+  });
+});
 
 let reminderTimer;
 server.on('listening', () => {
@@ -228,7 +263,41 @@ function publicConfig() {
   const { activeProvider, activeModel, jarvisProvider, jarvisModel, ultronProvider, ultronModel, voice, keys, emailAccount } = config;
   const { user, provider, connected } = emailAccount || {};
   return { activeProvider, activeModel, jarvisProvider, jarvisModel, ultronProvider, ultronModel, voice, personalContextInCloud: config.personalContextInCloud === true,
-    keys: Object.fromEntries(Object.entries(keys).map(([name, value]) => [name, !!value])), emailAccount: { user, provider, connected } };
+    janUrl: config.janUrl, ollamaUrl: config.ollamaUrl,
+    keys: Object.fromEntries(Object.entries(keys).map(([name, value]) => [name, !!(value || process.env[(name === 'openai' ? 'OPENAI' : name.toUpperCase()) + '_API_KEY'])])), emailAccount: { user, provider, connected } };
+}
+
+function localEngineUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error('Enter a valid local API base URL, including http:// or https://.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Enter a local HTTP or HTTPS API base URL, such as http://127.0.0.1:1337/v1.');
+  }
+  return url.href.replace(/\/+$/, '');
+}
+
+function localEngineConnection(provider, url = config[provider + 'Url'], key = config.keys[provider] || process.env[provider.toUpperCase() + '_API_KEY']) {
+  return { url: localEngineUrl(url), headers: key ? { Authorization: 'Bearer ' + key } : {} };
+}
+
+async function probeLocalEngine(provider, url, key) {
+  try {
+    const connection = localEngineConnection(provider, url, key);
+    const response = await fetch(connection.url + '/models', { headers: connection.headers, timeout: 2500, redirect: 'error' });
+    if (!response.ok) return { online: false, models: [], error: [401, 403].includes(response.status) ? 'Authentication required. Check the local API key.' : 'Server returned HTTP ' + response.status + '.' };
+    const data = await response.json();
+    if (!Array.isArray(data.data)) return { online: false, models: [], error: 'The server did not return an OpenAI-compatible model list.' };
+    return { online: true, models: data.data.map(model => model?.id).filter(id => typeof id === 'string' && id.length > 0) };
+  } catch (err) {
+    const error = err.code === 'ECONNREFUSED' ? 'Server offline. Start ' + (provider === 'jan' ? 'Jan’s Local API Server' : 'Ollama') + ' and test again.' :
+      err.type === 'request-timeout' ? 'The server did not respond. Check its address and try again.' : err.message;
+    return { online: false, models: [], error };
+  }
+}
+
+async function getEngineStatus() {
+  const [jan, ollama] = await Promise.all([probeLocalEngine('jan'), probeLocalEngine('ollama')]);
+  return { jan, ollama };
 }
 
 // -------------------------------------------------------------
@@ -651,8 +720,8 @@ async function controlDesktopSystem(action, target = '') {
       const executable = Object.hasOwn(apps, appLower.trim()) && apps[appLower.trim()];
       if (!executable) return { success: false, error: 'Unknown application. Available: ' + Object.keys(apps).join(', ') };
       return new Promise(resolve => {
-        const janPath = path.join(process.env.LOCALAPPDATA || USER_HOME, 'Programs', 'Jan', 'Jan.exe');
-        const command = executable === 'jan' && fs.existsSync(janPath) ? "Start-Process '" + janPath.replace(/'/g, "''") + "'" : 'Start-Process ' + executable;
+        const janPath = ['Jan-Desktop.exe', 'Jan.exe', 'jan.exe'].map(name => path.join(USER_HOME, 'AppData', 'Local', 'Programs', 'Jan', name)).find(file => fs.existsSync(file));
+        const command = executable === 'jan' && janPath ? "Start-Process '" + janPath.replace(/'/g, "''") + "'" : 'Start-Process ' + executable;
         execFile('powershell.exe', ['-NoProfile', '-Command', command], { timeout: 8000, windowsHide: true }, err => {
           resolve(err ? { success: false, error: err.message } : { success: true, message: 'Launched ' + target + '.' });
         });
@@ -709,59 +778,23 @@ async function controlDesktopSystem(action, target = '') {
 
 // API: System Status
 app.get('/api/status', async (req, res) => {
+  const engines = await getEngineStatus();
+  if (!engines.jan.online) {
+    try {
+      const diskPath = path.join(USER_HOME, 'AppData', 'Roaming', 'Jan', 'data', 'llamacpp', 'models');
+      engines.jan.models = fs.readdirSync(diskPath, { withFileTypes: true })
+        .filter(entry => entry.isDirectory() && entry.name !== 'gguf').map(entry => entry.name);
+    } catch {}
+  }
   const detected = getDetectedAuth();
-
-  let janModels = [];
-  let janOnline = false;
-
-  try {
-    const janDiskPath = path.join(USER_HOME, 'AppData', 'Roaming', 'Jan', 'data', 'llamacpp', 'models');
-    if (fs.existsSync(janDiskPath)) {
-      const dirs = fs.readdirSync(janDiskPath, { withFileTypes: true })
-        .filter(d => d.isDirectory() && d.name !== 'gguf')
-        .map(d => d.name);
-      janModels.push(...dirs);
-    }
-  } catch (err) {}
-
-  try {
-    const r = await fetch(`${config.janUrl}/models`, { timeout: 1500 });
-    if (r.ok) {
-      const data = await r.json();
-      const serverModels = (data.data || []).map(m => m.id);
-      serverModels.forEach(m => {
-        if (!janModels.includes(m)) janModels.push(m);
-      });
-      janOnline = true;
-    }
-  } catch (e) {}
-
-  janModels = Array.from(new Set(janModels));
-  if (janModels.length === 0) {
-    janModels = ['qwen2_5-coder-14b-instruct-q4_k_m', 'Jan-v3.5-4B-Q4_K_XL', 'Jan-v2-VL-high-Q4_K_M'];
-  }
-
-  let ollamaModels = [];
-  let ollamaOnline = false;
-  try {
-    const r = await fetch(`${config.ollamaUrl}/models`, { timeout: 1500 });
-    if (r.ok) {
-      const data = await r.json();
-      ollamaModels = (data.data || []).map(m => m.id);
-      ollamaOnline = true;
-    }
-  } catch (e) {}
-
-  if (ollamaModels.length === 0) {
-    ollamaModels = ['llama3.2:3b'];
-  }
-
   res.json({
     config: publicConfig(),
-    jan: { online: janOnline, models: janModels, url: config.janUrl },
-    ollama: { online: ollamaOnline, models: ollamaModels, url: config.ollamaUrl },
+    jan: { ...engines.jan, url: config.janUrl },
+    ollama: { ...engines.ollama, url: config.ollamaUrl },
     detectedAuth: detected,
     nativeListener: nativeListenerOnline,
+    nativeListenerEnabled,
+    nativeListenerAvailable,
     projectsDir: PERSONAL_PROJECTS_DIR,
     groq: {
       hasKey: !!(config.keys.groq || process.env.GROQ_API_KEY),
@@ -775,6 +808,41 @@ app.get('/api/status', async (req, res) => {
 });
 
 // API: Direct Project Inspection Endpoint
+app.get('/api/engines', async (req, res) => res.json(await getEngineStatus()));
+
+app.post('/api/voice/listener', (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choose whether the wake-word listener is enabled.' });
+  if (!nativeListenerAvailable) return res.status(409).json({ error: 'Windows native listening is unavailable in this server session.' });
+  const previous = config.voice.nativeEnabled;
+  config.voice.nativeEnabled = req.body.enabled;
+  if (!saveConfig()) {
+    config.voice.nativeEnabled = previous;
+    return res.status(500).json({ error: 'Unable to save microphone preferences.' });
+  }
+  nativeListenerEnabled = req.body.enabled;
+  if (nativeListenerEnabled) startNativeVoiceBridge();
+  else stopNativeVoiceBridge();
+  res.json(nativeStatus());
+});
+
+app.post('/api/engines/test', async (req, res) => {
+  const { provider, url, key } = req.body || {};
+  if (!['jan', 'ollama'].includes(provider) || (url !== undefined && typeof url !== 'string') || (key !== undefined && typeof key !== 'string')) {
+    return res.status(400).json({ error: 'Choose Jan or Ollama and enter a local API URL.' });
+  }
+  res.json(await probeLocalEngine(provider, url, key || undefined));
+});
+
+app.post('/api/engines/open', async (req, res) => {
+  if (process.platform !== 'win32' || !['jan', 'ollama'].includes(req.body?.provider)) return res.status(400).json({ error: 'Choose an installed Windows engine.' });
+  if (req.body.provider === 'jan') return res.json(await controlDesktopSystem('open_app', 'jan'));
+  const ollamaApp = path.join(USER_HOME, 'AppData', 'Local', 'Programs', 'Ollama', 'ollama app.exe');
+  const command = fs.existsSync(ollamaApp) ? "Start-Process '" + ollamaApp.replace(/'/g, "''") + "'" : "Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden";
+  execFile('powershell.exe', ['-NoProfile', '-Command', command], { timeout: 8000, windowsHide: true }, err => {
+    res.json(err ? { success: false, error: 'Ollama is unavailable. Install or start the app and test the connection.' } : { success: true, message: 'Ollama startup requested. Test the connection when it is ready.' });
+  });
+});
+
 app.get('/api/projects', async (req, res) => {
   const result = await inspectProjects('list');
   res.json(result);
@@ -978,6 +1046,15 @@ app.post('/api/config', (req, res) => {
   const fields = ['activeProvider', 'activeModel', 'jarvisProvider', 'jarvisModel', 'ultronProvider', 'ultronModel'];
   const previous = config;
   config = { ...config, keys: { ...config.keys } };
+  try {
+    for (const provider of ['jan', 'ollama']) {
+      const field = provider + 'Url';
+      if (req.body[field] !== undefined) config[field] = localEngineUrl(req.body[field]);
+    }
+  } catch (err) {
+    config = previous;
+    return res.status(400).json({ error: err.message });
+  }
   for (const field of fields) {
     if (typeof req.body[field] === 'string' || req.body[field] === null) config[field] = req.body[field];
   }
@@ -1120,7 +1197,7 @@ function modelTool(name, description, properties = {}, required = []) {
 }
 
 app.post('/api/chat', async (req, res) => {
-  const { messages, provider, model, persona = 'jarvis', activeSkillId, activeProjectContext } = req.body || {};
+  const { messages, provider, model, persona = 'jarvis', activeSkillId, activeProjectContext, stream } = req.body || {};
   if (!Array.isArray(messages) || !messages.length ||
       messages.some(m => !m || !['user', 'assistant'].includes(m.role) || typeof m.content !== 'string') ||
       messages.at(-1).role !== 'user' || !messages.at(-1).content.trim()) {
@@ -1131,10 +1208,33 @@ app.post('/api/chat', async (req, res) => {
   const activeProv = provider || config[prefix + 'Provider'] || config.activeProvider;
   const activeM = model || config[prefix + 'Model'] || config.activeModel;
   const userPrompt = messages.at(-1).content.trim();
+  const controller = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+  const streamed = stream === true;
+  function emit(type, data = {}) {
+    if (!streamed || controller.signal.aborted) return;
+    if (!res.headersSent) {
+      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.flushHeaders();
+    }
+    res.write(JSON.stringify({ type, ...data }) + '\n');
+  }
+  function finish(data) {
+    if (controller.signal.aborted) return;
+    if (!streamed) return res.json(data);
+    emit('done', { data });
+    res.end();
+  }
+  function fail(status, error) {
+    if (controller.signal.aborted) return;
+    if (!res.headersSent) return res.status(status).json({ error });
+    emit('error', { error });
+    res.end();
+  }
 
   try {
     const direct = !activeProjectContext && await directCommand(userPrompt);
-    if (direct) return res.json({
+    if (direct) return finish({
       message: { role: 'assistant', content: direct.reply },
       toolExecution: direct.name ? { name: direct.name, result: direct.result } : undefined,
       localOnly: direct.localOnly === true,
@@ -1148,11 +1248,16 @@ app.post('/api/chat', async (req, res) => {
       gemini: ['https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', config.keys.gemini || process.env.GEMINI_API_KEY],
       codex: ['https://api.openai.com/v1/chat/completions', config.keys.openai || process.env.OPENAI_API_KEY]
     };
-    const connection = endpoints[activeProv === 'antigravity' ? 'gemini' : activeProv];
-    if (!connection || typeof activeM !== 'string' || !activeM.trim()) return res.status(400).json({ error: 'Choose a valid provider and model in Settings.' });
-    const [endpoint, key] = connection;
-    if (connection.length > 1 && !key) return res.status(400).json({ error: 'Add your ' + activeProv + ' API key in Settings.' });
-    const headers = { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) };
+    const connection = Object.hasOwn(endpoints, activeProv) ? endpoints[activeProv] : activeProv === 'antigravity' ? endpoints.gemini : null;
+    if (!connection || typeof activeM !== 'string' || !activeM.trim()) return fail(400, 'Choose a valid provider and model in Settings.');
+    let [endpoint, key] = connection;
+    if (connection.length > 1 && !key) return fail(400, 'Add your ' + activeProv + ' API key in Settings.');
+    let headers = { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) };
+    if (['jan', 'ollama'].includes(activeProv)) {
+      const local = localEngineConnection(activeProv);
+      endpoint = local.url + '/chat/completions';
+      headers = { ...headers, ...local.headers };
+    }
 
     let systemPrompt = prefix === 'ultron'
       ? 'You are Ultron, a direct and incisive AI assistant. Be precise, helpful, and sparing with dramatic language.'
@@ -1189,38 +1294,48 @@ app.post('/api/chat', async (req, res) => {
       .map(({ role, content }) => ({ role, content: content.slice(0, 24000) }));
     const conversation = [{ role: 'system', content: systemPrompt }, ...history];
     const executions = [];
+    let modelStreaming = streamed;
     for (let step = 0; step < 5; step++) {
-      const payload = { model: activeM, messages: conversation, temperature: 0.6, max_tokens: 1600 };
+      if (controller.signal.aborted) return;
+      const payload = { model: activeM, messages: conversation, temperature: 0.6, max_tokens: activeProjectContext ? 4096 : 2048, stream: modelStreaming };
       if (tools.length && step < 4) payload.tools = tools;
-      const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload), timeout: 60000 });
+      emit('status', { text: step ? 'Preparing response' : 'Connecting to ' + activeProv });
+      const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload), timeout: 60000, signal: controller.signal, redirect: 'error' });
       if (!response.ok) {
         const detail = await response.text();
+        if (step === 0 && modelStreaming && [400, 422].includes(response.status) && /stream/i.test(detail)) {
+          modelStreaming = false;
+          step--;
+          continue;
+        }
         if (step === 0 && tools.length && [400, 422].includes(response.status) && /tool|function/i.test(detail)) {
           tools = [];
           conversation[0].content += '\nThis model does not support tool calls. Explain when live information is unavailable.';
           step--;
           continue;
         }
-        return res.status(502).json({ error: activeProv + ' returned HTTP ' + response.status + '. Check the model and credentials in Settings.' });
+        return fail(502, activeProv + ' returned HTTP ' + response.status + '. Check the model and credentials in Settings.');
       }
 
-      const data = await response.json();
-      const message = data.choices?.[0]?.message;
-      if (!message) return res.status(502).json({ error: 'The inference engine returned no response.' });
+      const message = await readModelMessage(response, text => emit('delta', { text }));
+      if (!message) return fail(502, 'The inference engine returned no response.');
       if (!message.tool_calls?.length) {
         const reply = typeof message.content === 'string' ? message.content.trim() : '';
-        if (!reply) return res.status(502).json({ error: 'The inference engine returned an empty response.' });
-        return res.json({ message: { role: 'assistant', content: reply }, provider: activeProv,
+        if (!reply) return fail(502, 'The inference engine returned an empty response.');
+        return finish({ message: { role: 'assistant', content: reply }, provider: activeProv,
           localOnly: executions.some(execution => execution.name === 'list_reminders'),
           toolExecutions: executions, toolExecution: executions.at(-1) });
       }
       if (step === 4 || !tools.length) break;
 
       conversation.push({ role: 'assistant', content: message.content || null, tool_calls: message.tool_calls });
-      if (message.tool_calls.length > 8) return res.status(502).json({ error: 'The model requested too many tools at once.' });
+      if (message.tool_calls.length > 8) return fail(502, 'The model requested too many tools at once.');
+      emit('reset');
       for (const call of message.tool_calls) {
+        if (controller.signal.aborted) return;
         let result;
         const name = call.function?.name;
+        emit('status', { text: 'Using ' + (name || 'tool').replace(/_/g, ' ') });
         try {
           const args = JSON.parse(call.function?.arguments || '{}');
           if (name === 'search_web') result = await searchWeb(args.query);
@@ -1239,15 +1354,16 @@ app.post('/api/chat', async (req, res) => {
         conversation.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
       }
     }
-    return res.status(502).json({ error: 'The model reached its tool-call limit. Try a more specific request.' });
+    return fail(502, 'The model reached its tool-call limit. Try a more specific request.');
   } catch (err) {
+    if (controller.signal.aborted) return;
     console.warn('[CHAT ERROR]', err.message);
-    return res.status(502).json({ error: 'Unable to complete the request. ' + err.message });
+    return fail(502, 'Unable to complete the request. ' + err.message);
   }
 });
 
 if (require.main === module) {
-  if (process.platform === 'win32' && process.env.JARVIS_NATIVE_VOICE !== '0') startNativeVoiceBridge();
+  startNativeVoiceBridge();
   process.on('exit', () => speechProcess?.kill());
   server.listen(PORT, '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + server.address().port;

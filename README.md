@@ -17,6 +17,14 @@ npm start
 
 Open `http://127.0.0.1:3030`. On Windows, `start-jarvis.bat` starts the server and opens the interface once it is listening.
 
+## Connect an AI model
+
+In Settings, use **Local AI connections** to test the Jan or Ollama API address and discover the server's model IDs. Jan defaults to `http://127.0.0.1:1337/v1`. Start its Local API Server and choose a model inside Jan first. Ollama defaults to `http://127.0.0.1:11434/v1`. You can supply a local API key if your server requires one, or configure a cloud provider separately.
+
+Replies stream into the conversation and project workspace as the model generates them. Press **Stop** to interrupt generation and keep the text received so far. The interrupted request is excluded from subsequent model context.
+
+Click the microphone button to speak a request. Windows wake-word listening can be paused from **Voice control** in Settings. Say `Jarvis stop` or `Ultron stop` to interrupt the current reply when recognition is active.
+
 To choose the directory Jarvis can browse, set `JARVIS_PROJECTS_DIR` before starting the server. If unset, it uses the directory containing the Jarvis project. Workspace file reads are limited to UTF-8 files under 512 KB.
 
 Settings, email cache, saved preferences, and reminders are stored locally in `jarvis_config.json`, `jarvis_emails.json`, and `jarvis_personal.json`. These files are intentionally excluded from version control. Conversation history is stored in the browser.
